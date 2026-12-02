@@ -3347,6 +3347,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-vgm"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "os-vst2"
 version = "0.0.1"
 dependencies = [
