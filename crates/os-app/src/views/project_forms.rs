@@ -20,6 +20,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
         Form::Save(f) => super::save_form::paint(ui, s, m, f),
         Form::Export(f) => super::export_form::paint(ui, s, m, f),
         Form::Midi(f) => super::midi_form::paint(ui, s, m, f),
+        Form::Genesis(f) => genesis(ui, s, m, f),
     }
 }
 
@@ -89,4 +90,154 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
     }
     check(ui, x + 20.0, r.y + 152.0, Rename::CHECKS[1], f.use_name, f.rename_folder, FHit::Check(1), "Name the data folder as the project");
     buttons(ui, r, Rename::MAIN, "Rename the project (Enter)");
+}
+
+
+fn genesis(
+    ui: &mut Ui,
+    s: &State,
+    m: &Modal,
+    f: &crate::genesis_import::GenesisForm,
+) {
+    let r = place(s, m, 490.0, 462.0);
+    frame(ui, r, "Import Genesis audio");
+
+    panel(ui, Rect::new(
+        r.x + 5.0,
+        r.y + 28.0,
+        r.w - 10.0,
+        r.h - 83.0,
+    ));
+
+    let x = r.x + 18.0;
+    let y = r.y;
+
+    let source = f.path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Genesis audio".into());
+
+    let short_source: String = source.chars().take(54).collect();
+
+    label(ui, x, y + 39.0, &short_source, true);
+
+    label(
+        ui, x, y + 60.0,
+        &format!(
+            "VGM {}.{:02X}   |   Duration: {:.3} seconds",
+            f.version >> 8,
+            f.version & 255,
+            f.duration,
+        ),
+        true,
+    );
+
+    let loop_text = match f.loop_start {
+        Some(start) => format!(
+            "Loop: {:.3} - {:.3} seconds",
+            start, f.duration
+        ),
+        None => "No loop defined in source".to_string(),
+    };
+
+    label(ui, x, y + 80.0, &loop_text, true);
+
+    label(ui, x, y + 112.0, "Tempo (BPM)", true);
+
+    field(
+        ui,
+        Rect::new(x + 128.0, y + 106.0, 116.0, 24.0),
+        &f.tempo,
+        true,
+        DHit::Form(FHit::Field(0)),
+        "Reference tempo for the project grid",
+    );
+
+    label(ui, x, y + 145.0, "YM2612 FM channels", true);
+
+    for i in 0..6usize {
+        let text = if f.counts[i] > 0 {
+            format!("FM {}  -  {} notes", i + 1, f.counts[i])
+        } else {
+            format!("FM {}  -  No FM notes", i + 1)
+        };
+
+        check(
+            ui,
+            x + 4.0,
+            y + 177.0 + i as f32 * 23.0,
+            &text,
+            f.mask & (1u8 << i) != 0,
+            f.counts[i] > 0,
+            FHit::Tile(i as u8),
+            "Include this FM channel",
+        );
+    }
+
+    let selected = format!(
+        "Selected notes: {}",
+        f.selected_notes()
+    );
+
+    label(ui, x + 245.0, y + 169.0, &selected, true);
+
+    for (i, text) in ["Select all", "Select none"].iter().enumerate() {
+        let b = Rect::new(
+            x + 245.0,
+            y + 197.0 + i as f32 * 32.0,
+            136.0,
+            25.0,
+        );
+
+        let act = Action::Dlg(
+            DHit::Form(FHit::Check(i as u8 + 1))
+        );
+
+        let down = ui.down(b, &act);
+        let hov = ui.hit(b, act, "Change channel selection");
+
+        button(ui, b, text, false, hov, down, false);
+    }
+
+    check(
+        ui, x + 4.0, y + 329.0,
+        "Import original pitch automation",
+        f.pitch,
+        true,
+        FHit::Check(0),
+        "Preserve the original FM pitch changes",
+    );
+
+    let status = if f.bpm().is_none() {
+        "Enter a tempo between 10 and 400 BPM"
+    } else if f.selected_notes() == 0 {
+        "Select at least one FM channel"
+    } else {
+        "Instrument: Lemon Trio"
+    };
+
+    label(ui, x, y + 352.0, status, f.valid());
+
+    let by = r.bottom() - 12.0 - BTN_H;
+
+    let b = Rect::new(
+        r.right() - 194.0, by, 88.0, BTN_H
+    );
+
+    let act = Action::Dlg(DHit::Form(FHit::Main));
+    let down = f.valid() && ui.down(b, &act);
+    let hov = f.valid() && ui.hit(
+        b, act, "Import selected Genesis channels"
+    );
+
+    button(ui, b, "Import", f.valid(), hov, down, false);
+
+    let c = Rect::new(
+        r.right() - 100.0, by, 88.0, BTN_H
+    );
+
+    let act = Action::Dlg(DHit::Cancel);
+    let down = ui.down(c, &act);
+    let hov = ui.hit(c, act, "Cancel Genesis import");
+
+    button(ui, c, "Cancel", false, hov, down, false);
 }

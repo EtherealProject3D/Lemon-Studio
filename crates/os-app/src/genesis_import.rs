@@ -211,3 +211,141 @@ mod tests {
         assert_eq!(selected.imported.parts.len(), 1);
     }
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenesisForm {
+    pub path: std::path::PathBuf,
+    pub version: u32,
+    pub duration: f64,
+    pub loop_start: Option<f64>,
+    pub counts: [usize; 6],
+    pub mask: u8,
+    pub tempo: crate::dialog::Field,
+    pub pitch: bool,
+}
+
+impl GenesisForm {
+    pub fn new(path: std::path::PathBuf) -> Result<Self, String> {
+        let bytes = os_vgm::load(&path)
+            .map_err(|e| e.to_string())?;
+
+        let decoded = os_vgm::decode(&bytes)
+            .map_err(|e| e.to_string())?;
+
+        let notes = os_vgm::midi::reconstruct(
+            &decoded.events,
+            decoded.samples,
+        );
+
+        let mut counts = [0usize; 6];
+
+        for note in &notes {
+            if (1..=6).contains(&note.channel) {
+                counts[note.channel - 1] += 1;
+            }
+        }
+
+        let mask = counts.iter().enumerate()
+            .fold(0u8, |mask, (i, &count)| {
+                if count > 0 {
+                    mask | (1u8 << i)
+                } else {
+                    mask
+                }
+            });
+
+        if mask == 0 {
+            return Err("No reconstructable FM notes found".into());
+        }
+
+        let mut tempo = crate::dialog::Field::default();
+        tempo.set(&format!("{DEFAULT_BPM:.3}"));
+        tempo.select_all();
+
+        let loop_start = if decoded.header.loop_samples > 0 {
+            Some(
+                decoded.samples.saturating_sub(
+                    u64::from(decoded.header.loop_samples)
+                ) as f64 / 44100.0
+            )
+        } else {
+            None
+        };
+
+        Ok(Self {
+            path,
+            version: decoded.header.version,
+            duration: decoded.samples as f64 / 44100.0,
+            loop_start,
+            counts,
+            mask,
+            tempo,
+            pitch: true,
+        })
+    }
+
+    pub fn bpm(&self) -> Option<f64> {
+        self.tempo.text.trim().parse::<f64>().ok()
+            .filter(|b| b.is_finite() && (10.0..=400.0).contains(b))
+    }
+
+    pub fn selected_notes(&self) -> usize {
+        self.counts.iter().enumerate()
+            .filter(|(i, _)| self.mask & (1u8 << i) != 0)
+            .map(|(_, count)| *count)
+            .sum()
+    }
+
+    pub fn select_all(&mut self) {
+        self.mask = self.counts.iter().enumerate()
+            .fold(0u8, |mask, (i, &count)| {
+                if count > 0 {
+                    mask | (1u8 << i)
+                } else {
+                    mask
+                }
+            });
+    }
+
+    pub fn valid(&self) -> bool {
+        self.bpm().is_some() && self.selected_notes() > 0
+    }
+}
+
+#[cfg(test)]
+mod form_tests {
+    use super::*;
+
+    #[test]
+    fn reference_form() {
+        let Some(path) = std::env::var_os("GENESIS_TEST_VGM") else {
+            return;
+        };
+
+        let mut f = GenesisForm::new(path.into()).unwrap();
+
+        assert_eq!(f.counts, [258, 281, 265, 274, 181, 0]);
+        assert_eq!(f.mask, 31);
+        assert_eq!(f.selected_notes(), 1259);
+        assert_eq!(f.bpm(), Some(131.850));
+        assert!(f.pitch);
+        assert!(f.valid());
+        assert_eq!(f.loop_start, Some(0.0));
+
+        f.mask = 1;
+        assert_eq!(f.selected_notes(), 258);
+
+        f.mask = 0;
+        assert!(!f.valid());
+
+        f.select_all();
+        assert_eq!(f.selected_notes(), 1259);
+
+        f.tempo.set("invalid");
+        assert!(!f.valid());
+
+        f.tempo.set("120");
+        assert_eq!(f.bpm(), Some(120.0));
+        assert!(f.valid());
+    }
+}

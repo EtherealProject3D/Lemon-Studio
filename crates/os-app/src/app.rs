@@ -2166,7 +2166,18 @@ impl App {
             }
             Then::OpenProject => {
                 if let Some(p) = file {
-                    self.open(p);
+                    let ext = p.extension()
+                        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                        .unwrap_or_default();
+
+                    if ext == "vgm" || ext == "vgz" {
+                        self.ask_discard(
+                            "importing Genesis audio",
+                            crate::dialog::Next::Open(p),
+                        );
+                    } else {
+                        self.open(p);
+                    }
                 }
             }
             Then::LoadTheme => {

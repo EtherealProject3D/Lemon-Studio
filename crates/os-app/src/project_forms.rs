@@ -23,6 +23,7 @@ pub enum Form {
     Export(Box<crate::export_form::ExportForm>),
     /// Import MIDI data (`crate::midi_file`).
     Midi(Box<crate::midi_file::MidiForm>),
+    Genesis(Box<crate::genesis_import::GenesisForm>),
 }
 
 /// The parts of a form that take clicks (`dialog::DHit::Form`); Cancel and the caption's × are the dialog's own.
@@ -126,6 +127,23 @@ impl App {
         if matches!(top(self), Some(Form::Midi(_))) {
             return self.midi_form_click(h);
         }
+        if let Some(Form::Genesis(f)) = top(self) {
+            match h {
+                FHit::Tile(i) if i < 6 && f.counts[usize::from(i)] > 0 => {
+                    f.mask ^= 1u8 << i;
+                }
+                FHit::Check(0) => f.pitch = !f.pitch,
+                FHit::Check(1) => f.select_all(),
+                FHit::Check(2) => f.mask = 0,
+                FHit::Field(0) => f.tempo.select_all(),
+                FHit::Main if f.valid() => {
+                    return Some(Reply::Button(Answer::Ok));
+                }
+                _ => {}
+            }
+            self.invalidate();
+            return None;
+        }
         let Some(Form::Rename(f)) = top(self) else { return None };
         match h {
             FHit::Field(0) => f.focus = 0,
@@ -173,6 +191,23 @@ impl App {
         if matches!(top(self), Some(Form::Midi(_))) {
             return self.midi_form_key(key);
         }
+        if let Some(Form::Genesis(f)) = top(self) {
+            match key {
+                Key::Named(NamedKey::Escape) => {
+                    return Some(Reply::Button(Answer::Cancel));
+                }
+                Key::Named(NamedKey::Enter) => {
+                    if f.valid() {
+                        return Some(Reply::Button(Answer::Ok));
+                    }
+                }
+                _ => {
+                    f.tempo.key(key, ctrl, alt);
+                }
+            }
+            self.invalidate();
+            return None;
+        }
         match key {
             Key::Named(NamedKey::Escape) => return Some(Reply::Button(Answer::Cancel)),
             Key::Named(NamedKey::Enter) => return self.form_accept(),
@@ -201,6 +236,17 @@ impl App {
             Form::Save(f) => self.save_form_closed(*f, reply),
             Form::Export(f) => self.export_form_closed(*f, reply),
             Form::Midi(f) => self.midi_form_closed(*f, reply),
+            Form::Genesis(f) => {
+                if reply == Reply::Button(Answer::Ok) && f.valid() {
+                    let bpm = f.bpm().unwrap();
+                    self.import_genesis_selected(
+                        f.path.clone(),
+                        bpm,
+                        f.mask,
+                        f.pitch,
+                    );
+                }
+            }
             Form::Rename(f) => {
                 if reply != Reply::Button(Answer::Ok) {
                     return;

@@ -1346,10 +1346,27 @@ mod tests {
 
 impl App {
     pub fn import_genesis_project(&mut self, path: PathBuf) {
-        let bpm = crate::genesis_import::DEFAULT_BPM;
+        match crate::genesis_import::GenesisForm::new(path) {
+            Ok(f) => self.show_form(
+                Body::Project(Form::Genesis(Box::new(f)))
+            ),
+            Err(e) => self.tell(
+                Kind::Warning,
+                "Genesis import",
+                spans(&[&format!("Could not read source: {e}")]),
+            ),
+        }
+    }
 
+    pub fn import_genesis_selected(
+        &mut self,
+        path: PathBuf,
+        bpm: f64,
+        mask: u8,
+        pitch: bool,
+    ) {
         let data = match crate::genesis_import::load(
-            &path, bpm, 0x3f, true
+            &path, bpm, mask, pitch
         ) {
             Ok(data) => data,
             Err(e) => {
@@ -1436,5 +1453,21 @@ impl App {
         ));
 
         self.invalidate();
+    }
+}
+
+
+impl App {
+    pub fn import_genesis_dialog(&mut self) {
+        use crate::filedlg::{FileDlg, Mode};
+
+        let dlg = FileDlg::new(
+            Mode::Open,
+            "Import Genesis audio",
+            "genesis",
+            Then::OpenProject,
+        ).filter("Genesis audio", &["vgm", "vgz"]);
+
+        self.file_dialog(dlg);
     }
 }
