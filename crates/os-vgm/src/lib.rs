@@ -329,3 +329,5 @@ mod tests {
 }
 
 pub mod psg;
+
+pub mod psg_notes;
