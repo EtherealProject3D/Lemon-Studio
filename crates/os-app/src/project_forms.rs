@@ -129,9 +129,10 @@ impl App {
         }
         if let Some(Form::Genesis(f)) = top(self) {
             match h {
-                FHit::Tile(i) if i < 6 && f.counts[usize::from(i)] > 0 => {
-                    f.mask ^= 1u8 << i;
+                FHit::Tile(i) if i < 10 && f.counts[usize::from(i)] > 0 => {
+                    f.mask ^= 1u16 << i;
                 }
+                FHit::Check(3) => f.volume = !f.volume,
                 FHit::Check(0) => f.pitch = !f.pitch,
                 FHit::Check(1) => f.select_all(),
                 FHit::Check(2) => f.mask = 0,
@@ -239,12 +240,7 @@ impl App {
             Form::Genesis(f) => {
                 if reply == Reply::Button(Answer::Ok) && f.valid() {
                     let bpm = f.bpm().unwrap();
-                    self.import_genesis_selected(
-                        f.path.clone(),
-                        bpm,
-                        f.mask,
-                        f.pitch,
-                    );
+                    self.import_genesis_selected(f.path.clone(), bpm, f.mask, f.pitch, f.volume);
                 }
             }
             Form::Rename(f) => {

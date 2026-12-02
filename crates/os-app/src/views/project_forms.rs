@@ -99,7 +99,7 @@ fn genesis(
     m: &Modal,
     f: &crate::genesis_import::GenesisForm,
 ) {
-    let r = place(s, m, 490.0, 462.0);
+    let r = place(s, m, 570.0, 510.0);
     frame(ui, r, "Import Genesis audio");
 
     panel(ui, Rect::new(
@@ -166,24 +166,56 @@ fn genesis(
             x + 4.0,
             y + 177.0 + i as f32 * 23.0,
             &text,
-            f.mask & (1u8 << i) != 0,
+            f.mask & (1u16 << i) != 0,
             f.counts[i] > 0,
             FHit::Tile(i as u8),
             "Include this FM channel",
         );
     }
 
-    let selected = format!(
-        "Selected notes: {}",
-        f.selected_notes()
+    label(
+        ui, x + 270.0, y + 145.0,
+        "SN76489 PSG channels", true,
     );
 
-    label(ui, x + 245.0, y + 169.0, &selected, true);
+    for i in 6..10usize {
+        let name = match i {
+            6 => "PSG Tone 1",
+            7 => "PSG Tone 2",
+            8 => "PSG Tone 3",
+            _ => "PSG Noise Guide",
+        };
+
+        let text = if f.counts[i] > 0 {
+            format!("{name} - {}", f.counts[i])
+        } else {
+            format!("{name} - Silent")
+        };
+
+        check(
+            ui,
+            x + 274.0,
+            y + 177.0 + (i - 6) as f32 * 23.0,
+            &text,
+            f.mask & (1u16 << i) != 0,
+            f.counts[i] > 0,
+            FHit::Tile(i as u8),
+            "Include this PSG channel",
+        );
+    }
+
+    let selected = format!(
+        "{} channels selected | {} notes or regions",
+        f.mask.count_ones(),
+        f.selected_notes(),
+    );
+
+    label(ui, x, y + 326.0, &selected, true);
 
     for (i, text) in ["Select all", "Select none"].iter().enumerate() {
         let b = Rect::new(
-            x + 245.0,
-            y + 197.0 + i as f32 * 32.0,
+            x + 270.0 + i as f32 * 140.0,
+            y + 280.0,
             136.0,
             25.0,
         );
@@ -199,23 +231,32 @@ fn genesis(
     }
 
     check(
-        ui, x + 4.0, y + 329.0,
+        ui, x + 4.0, y + 351.0,
         "Import original pitch automation",
         f.pitch,
         true,
         FHit::Check(0),
-        "Preserve the original FM pitch changes",
+        "Preserve original FM and PSG pitch changes",
+    );
+
+    check(
+        ui, x + 4.0, y + 376.0,
+        "Import original PSG volume automation",
+        f.volume,
+        true,
+        FHit::Check(3),
+        "Preserve PSG attenuation envelopes",
     );
 
     let status = if f.bpm().is_none() {
         "Enter a tempo between 10 and 400 BPM"
     } else if f.selected_notes() == 0 {
-        "Select at least one FM channel"
+        "Select at least one Genesis channel"
     } else {
-        "Instrument: Lemon Trio"
+        "Lemon Trio instruments - noise is a guide"
     };
 
-    label(ui, x, y + 352.0, status, f.valid());
+    label(ui, x, y + 405.0, status, f.valid());
 
     let by = r.bottom() - 12.0 - BTN_H;
 

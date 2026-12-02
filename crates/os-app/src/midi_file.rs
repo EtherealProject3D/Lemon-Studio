@@ -1362,11 +1362,12 @@ impl App {
         &mut self,
         path: PathBuf,
         bpm: f64,
-        mask: u8,
+        mask: u16,
         pitch: bool,
+        volume: bool,
     ) {
-        let data = match crate::genesis_import::load(
-            &path, bpm, mask, pitch
+        let data = match crate::genesis_import::load_extended(
+            &path, bpm, mask, pitch, volume
         ) {
             Ok(data) => data,
             Err(e) => {
@@ -1381,6 +1382,7 @@ impl App {
         let name = stem(&path);
         let note_count = data.note_count;
         let pitch_count = data.pitch_count;
+        let volume_count = data.volume_count;
         let duration = data.duration_ticks;
 
         self.leave_project();
@@ -1449,7 +1451,7 @@ impl App {
         s.session.dirty = true;
 
         s.message = Some(format!(
-            "Genesis import: {note_count} notes, {pitch_count} pitch points"
+            "Genesis import: {note_count} notes, {pitch_count} pitch points, {volume_count} volume points"
         ));
 
         self.invalidate();
