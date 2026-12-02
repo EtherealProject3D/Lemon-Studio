@@ -1343,3 +1343,98 @@ mod tests {
         assert_eq!(again.tempos, imp.tempos);
     }
 }
+
+impl App {
+    pub fn import_genesis_project(&mut self, path: PathBuf) {
+        let bpm = crate::genesis_import::DEFAULT_BPM;
+
+        let data = match crate::genesis_import::load(
+            &path, bpm, 0x3f, true
+        ) {
+            Ok(data) => data,
+            Err(e) => {
+                return self.tell(
+                    Kind::Warning,
+                    "Genesis import",
+                    spans(&[&format!("Could not import: {e}")]),
+                );
+            }
+        };
+
+        let name = stem(&path);
+        let note_count = data.note_count;
+        let pitch_count = data.pitch_count;
+        let duration = data.duration_ticks;
+
+        self.leave_project();
+
+        let s = &mut self.state;
+        let mut p = crate::projects::empty_project(
+            &crate::settings_file::store()
+        );
+
+        p.ppq = crate::genesis_import::PPQ;
+        p.tempo = Some(bpm);
+
+        s.session.project = crate::locked::Locked::new(p);
+
+        crate::project_info_ui::created(s);
+        s.session.file = None;
+        s.session.path = None;
+
+        s.set_tempo(bpm);
+        s.set_pattern(1);
+        s.set_song_mode(false);
+
+        s.session.control.event(
+            &crate::control::By::User,
+            "opened",
+            "Genesis project",
+            Vec::new(),
+        );
+
+        crate::playlist::load_view(s);
+        self.mark_saved();
+
+        place(
+            &mut self.state,
+            data.imported,
+            &Options::default(),
+            &name,
+            1,
+            false,
+        );
+
+        let s = &mut self.state;
+
+        if let Some(pat) = s.session.project.pattern(1) {
+            let id = pat.id.0;
+
+            if let Err(e) = crate::control_ui::run(
+                s,
+                vec![crate::control::command::Command::SetPattern {
+                    pattern: id,
+                    name: Some(name.clone()),
+                    color: None,
+                    length: Some(duration),
+                }],
+            ) {
+                s.message = Some(e);
+                return self.invalidate();
+            }
+        }
+
+        crate::piano::center_keys(
+            s,
+            self.piano_grid.map_or(700.0, |g| g.h),
+        );
+
+        s.session.dirty = true;
+
+        s.message = Some(format!(
+            "Genesis import: {note_count} notes, {pitch_count} pitch points"
+        ));
+
+        self.invalidate();
+    }
+}

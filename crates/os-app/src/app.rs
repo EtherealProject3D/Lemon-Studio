@@ -1813,6 +1813,9 @@ impl App {
         // A MIDI file opened as a project (the command line, say) is imported as a dropped one is (spec:
         // ui/midi-files.md §10.6).
         let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if ext == "vgm" || ext == "vgz" {
+            return self.import_genesis_project(path);
+        }
         if ext == "mid" || ext == "midi" {
             return self.midi_file_chosen(path, false);
         }
@@ -2420,7 +2423,7 @@ impl App {
     fn open_dialog(&mut self) {
         let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Open project", "project", crate::dialog::Then::OpenProject)
-            .filter("Lemon Studio project", &["lemon", "flp", "zip"])
+            .filter("Projects and Genesis audio", &["lemon", "flp", "zip", "vgm", "vgz"])
             .start(start.as_deref());
         self.file_dialog(dlg);
     }
@@ -4634,7 +4637,7 @@ impl App {
         // A drop accepts an Info box or a browser folder cell being edited, as a click does.
         crate::project_info_ui::accept_info(&mut self.state);
         crate::search_folders::commit(&mut self.state);
-        if crate::project_files::is_project(&path) || ext == "zip" {
+        if crate::project_files::is_project(&path) || ext == "zip" || ext == "vgm" || ext == "vgz" {
             return self.ask_discard("opening another project", crate::dialog::Next::Open(path));
         }
         // A MIDI file is imported as FILE ▸ Import ▸ MIDI file does (spec: ui/midi-files.md §10.6).

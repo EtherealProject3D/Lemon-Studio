@@ -3119,6 +3119,7 @@ dependencies = [
  "os-smf",
  "os-theme",
  "os-ui",
+ "os-vgm",
  "press",
  "pulp-filter",
  "serde",
