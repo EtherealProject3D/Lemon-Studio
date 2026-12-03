@@ -337,3 +337,5 @@ pub mod fm_instruments;
 pub mod fm_catalog;
 
 pub mod fm_timeline;
+
+pub mod fm_presets;
