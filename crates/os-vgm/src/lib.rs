@@ -331,3 +331,5 @@ mod tests {
 pub mod psg;
 
 pub mod psg_notes;
+
+pub mod fm_instruments;
