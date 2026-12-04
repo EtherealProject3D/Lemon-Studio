@@ -122,6 +122,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             BoxTarget::Name(n) => format!("Pattern {n} name"),
             BoxTarget::Transpose(_) => "Semitones".to_string(),
             BoxTarget::Workspace => "Workspace layout name".into(),
+            BoxTarget::BrowserFile => b.browser_file.as_ref().map_or("Name", |a| a.title()).into(),
             BoxTarget::Rack(rb) => crate::rack::box_caption(s, rb),
         };
         ui.c.text_clip(Font::new(12), x + 44.0, row + 2.0, r.right() - x - 74.0, t.glyph_dim, &caption);

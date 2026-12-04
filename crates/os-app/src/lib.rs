@@ -45,6 +45,7 @@ pub mod open_bench;
 mod sound_ledger;
 pub mod browser;
 pub mod browser_index;
+pub mod browser_files;
 pub mod wav_facts;
 pub mod burn_midi;
 pub mod cable;

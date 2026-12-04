@@ -100,6 +100,8 @@ pub enum Then {
     Replace(PathBuf),
     /// File ▸ Browser extra search folders: the folder for this row (`App::search_folder_chosen`).
     BrowserFolder(usize),
+    BrowserTransfer { source: PathBuf, copy: bool },
+    BrowserRecycle(PathBuf),
     /// Switch all / selected audio clip channels to ▸: Ok sets these rack rows to this stretch method (spec:
     /// ui/channel-switches.md §1).
     StretchClips(Vec<usize>, i32),

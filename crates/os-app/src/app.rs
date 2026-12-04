@@ -2216,6 +2216,16 @@ impl App {
                     self.plugin_folder_chosen(p);
                 }
             }
+            Then::BrowserTransfer { source, copy } => {
+                if let Some(destination) = file {
+                    self.browser_transfer(&source, &destination, copy);
+                }
+            }
+            Then::BrowserRecycle(path) => {
+                if reply == Reply::Button(Answer::Yes) {
+                    self.browser_recycle(&path);
+                }
+            }
             Then::BrowserFolder(row) => {
                 if let Some(p) = file {
                     self.search_folder_chosen(row, p);
@@ -6433,7 +6443,10 @@ impl App {
         }
         // The pattern name box / delete confirmation are modal: a click outside accepts the box.
         if (self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm) && !matches!(action, Some(Action::Pat(_))) {
-            if self.state.pat_ui.name_box.is_some() {
+            if self.state.pat_ui.name_box.as_ref().is_some_and(|b| b.target == crate::patterns::BoxTarget::BrowserFile) {
+                self.state.pat_ui.name_box = None;
+                self.invalidate();
+            } else if self.state.pat_ui.name_box.is_some() {
                 crate::patterns::accept(&mut self.state);
             }
             return;

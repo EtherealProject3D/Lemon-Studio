@@ -44,6 +44,13 @@ pub fn template_items(_: &State) -> Vec<PItem> {
     items
 }
 
+/// Sample paths stored directly in the open project's channels.
+pub(crate) fn project_channel_files(s: &crate::app::State) -> impl Iterator<Item = PathBuf> + '_ {
+    s.session.project.channels.iter()
+        .filter_map(|ch| ch.sample_path.as_deref().filter(|p| !p.is_empty()))
+        .map(|p| PathBuf::from(crate::plugins::resolve_sample(&s.session.settings, p)))
+}
+
 impl App {
     /// FILE ▸ Revert to last backup: the newest backup of the project, after the unsaved changes question as Open asks
     /// it; without one, a box says so.
@@ -160,14 +167,11 @@ impl App {
         crate::data_folder_ui::reread(&self.state);
     }
 
-    /// The files the project refers to: its channels' samples (Lemon Sampler's own when hosted).
     fn used_files(&self) -> Vec<PathBuf> {
-        let mut used = Vec::new();
-        for (row, ch) in self.state.session.project.channels.iter().enumerate() {
-            used.extend(self.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty()).map(PathBuf::from));
-            used.extend(ch.sample_path.as_deref().filter(|p| !p.is_empty()).map(|p| PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, p))));
-        }
-        used
+        let s = &self.state;
+        project_channel_files(s).chain((0..s.session.project.channels.len()).filter_map(|row| {
+            s.session.plugins.sampler_path(row).filter(|p| !p.is_empty()).map(PathBuf::from)
+        })).collect()
     }
 
     /// FILE / TOOLS ▸ Delete unused files and save project: the data folder's files the project does not use

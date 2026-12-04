@@ -81,6 +81,7 @@ pub enum BoxTarget {
     Name(u16),
     Transpose(u16),
     Workspace,
+    BrowserFile,
     /// The channel rack's boxes (spec: ui/channel-rack.md §13, §17, §21).
     Rack(crate::rack::RBox),
 }
@@ -88,6 +89,7 @@ pub enum BoxTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NameBox {
     pub target: BoxTarget,
+    pub(crate) browser_file: Option<crate::browser_files::NameAction>,
     pub text: String,
     /// The text is selected: the first typed character replaces it.
     pub fresh: bool,
@@ -152,10 +154,10 @@ pub fn renumber(s: &mut State, map: impl Fn(u16) -> Option<u16>) {
 pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
     let text = match target {
         BoxTarget::Name(n) => name_of(&s.session, n),
-        BoxTarget::Transpose(_) | BoxTarget::Workspace => String::new(),
+        BoxTarget::Transpose(_) | BoxTarget::Workspace | BoxTarget::BrowserFile => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
-    s.pat_ui.name_box = Some(NameBox { target, text, fresh: true, at, suggestions: false, palette: false, created: false });
+    s.pat_ui.name_box = Some(NameBox { target, browser_file: None, text, fresh: true, at, suggestions: false, palette: false, created: false });
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -429,6 +431,16 @@ fn accept_now(s: &mut State) {
             }
         }
         BoxTarget::Rack(rb) => crate::rack::box_accept(s, rb, &b.text),
+        BoxTarget::BrowserFile => {
+            let Some(action) = b.browser_file.as_ref() else { return };
+            s.message = Some(match action.apply(s, &b.text) {
+                Ok(message) => message,
+                Err(error) => {
+                    s.pat_ui.name_box = Some(b);
+                    error
+                }
+            });
+        }
         BoxTarget::Workspace => {
             s.message = Some(match crate::layout::save_named(s, &b.text) {
                 Ok(()) => format!("Saved workspace layout: {}", b.text.trim()),

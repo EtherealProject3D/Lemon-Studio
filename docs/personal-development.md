@@ -61,3 +61,11 @@ Changed `crates/lemonstudio/src/main.rs`, `crates/os-app/src/app.rs`, and `crate
 Baseline: e41c4870b64d7f1f022ae898f98482c044dbf571. In the Browser, right-click a .lemon or .flp and choose Open project, or drag the entry into the main workspace. Both paths reuse the existing Save / Discard / Cancel flow. A missing project file leaves the current session in place. Project rows remain eligible for Browser favorites.
 
 Changed `crates/os-app/src/browser.rs` and `crates/os-app/src/views/browser.rs`. The Windows build compiled. At the user's request, tests and desktop acceptance were left to them. The staged Classic profile lists two copied projects under LP-004 Test Projects. The permanent installation and the original projects were left untouched.
+
+## LP-005 Windows Browser file management
+
+Baseline: df3f51a9063447de00f36cd1680ad4748d7c1e5a, accepted by the user. Verified fork main 68e59a57ccff2c59c2a769c7625050fa86e2cd54 and upstream main c8f404f85d0f8d289a0ef45688e2157449197c31.
+
+Right-click disk entries in the Browser to create folders, rename items on disk, copy or move to a chosen folder, or send an item to the Recycle Bin. Existing destination items are preserved. Copies publish once complete. A cross-drive move completes the copy before recycling the original and reports if the original could not be recycled. Browser locations, the open project and its data folder, and known open-project sample and stock instrument references are protected against rename, move and recycling. Path checks do not inspect closed projects or third-party plugin internals. File-management actions are exposed on Windows.
+
+Changed `Cargo.lock`, `crates/os-app/Cargo.toml`, `crates/os-app/src/{app,browser,browser_files,dialog,lib,patterns,project_files_ui}.rs`, and `crates/os-app/src/views/patterns.rs`. The locked Windows build compiled. Functional testing is reserved for the user. The separate Classic profile includes disposable files under LP-005 Test Files, including a WAV to use for reference protection. The permanent installation and original library files were left untouched.

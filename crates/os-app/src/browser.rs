@@ -865,6 +865,7 @@ impl App {
                 self.search_folder_cell(i, crate::search_folders::Col::Name);
             }
             RowCmd::Remove => return Some(remove_root(s, &row.path?)),
+            RowCmd::Manage(command) => return self.browser_manage(command, row.path?),
             RowCmd::Favorite => return self.toggle_favorite(&row),
         }
         None
@@ -1107,6 +1108,7 @@ pub enum RowCmd {
     /// The channel's window (its plugin's, Lemon Sampler's, or the channel settings).
     ChannelWindow,
     OpenProject,
+    Manage(crate::browser_files::Command),
     /// A sample played (§7), loaded into the selected channel, or into a new Lemon Sampler channel.
     Preview,
     Send,
@@ -1201,7 +1203,22 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     if let Some(path) = &row.path {
         sep(&mut items);
         items.push(if row.open.is_some() { r(FILE_MANAGER[0], RowCmd::OpenFolder) } else { r(FILE_MANAGER[1], RowCmd::ShowInFolder) });
-        if s.browser_folders.contains(path) && row.key == view::disk_key(path) {
+        let root = s.browser_folders.contains(path) && row.key == view::disk_key(path);
+        if cfg!(windows) {
+            use crate::browser_files::Command;
+            if row.open.is_some() {
+                items.push(r("New folder...", RowCmd::Manage(Command::NewFolder)));
+            }
+            if !root {
+                items.extend([
+                    r("Rename on disk...", RowCmd::Manage(Command::Rename)),
+                    r("Copy to folder...", RowCmd::Manage(Command::Copy)),
+                    r("Move to folder...", RowCmd::Manage(Command::Move)),
+                    r("Move to Recycle Bin...", RowCmd::Manage(Command::Recycle)),
+                ]);
+            }
+        }
+        if root {
             items.extend([r("Rename...", RowCmd::Rename), r("Remove from browser", RowCmd::Remove)]);
         }
     }
@@ -1266,10 +1283,33 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
 
 /// Reread structure (spec §4): folders are read from disk again, the index too (§11); open nodes and the selection
 /// stay.
-fn reread(s: &mut crate::app::State) {
+pub(crate) fn reread(s: &mut crate::app::State) {
     s.browser_dirs.borrow_mut().clear();
     s.browser_index.clear();
     s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
+}
+
+/// Update saved favorites after a successful file or folder move and refresh the disk tree.
+pub(crate) fn disk_moved(s: &mut crate::app::State, source: &std::path::Path, target: &std::path::Path) {
+    let mut changed = false;
+    for favorite in &mut s.browser_favs {
+        let path = std::path::Path::new(&favorite.path);
+        if let Ok(rest) = path.strip_prefix(source) {
+            let to = if rest.as_os_str().is_empty() {
+                let name = target.file_name().unwrap_or_default().to_string_lossy();
+                favorite.label = crate::browser_index::disk_label(&name, target, false);
+                target.to_path_buf()
+            } else {
+                target.join(rest)
+            };
+            favorite.path = to.to_string_lossy().into_owned();
+            changed = true;
+        }
+    }
+    if changed {
+        save_favs(&s.browser_favs);
+    }
+    reread(s);
 }
 
 /// Select a row and record it in the navigation history (spec §4).
