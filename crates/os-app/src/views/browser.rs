@@ -100,7 +100,7 @@ pub fn section_key(name: &str) -> Option<String> {
     sections().any(|l| l == name).then(|| format!("{}/{name}", project_root()))
 }
 
-/// What a row stands for; everything but `None`, `File` and `History` can be dragged (spec §3).
+/// What a row stands for; its type controls how the Browser handles it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     SaveWorkspace,
@@ -118,6 +118,8 @@ pub enum Item {
     Effect(usize),
     /// A non-audio file in a dropped folder (not draggable, spec §6).
     File(String),
+    /// A disk project to open as a session.
+    Project(PathBuf),
     /// A parameter of a hosted plugin: hosted key, parameter index (spec: plugins/plugin-parameters.md §6).
     Param(usize, usize),
     /// An entry of the undo history, 0 = "Last reset" (`History::entries`): a click goes back or forward to it; not
@@ -386,14 +388,16 @@ fn file_icon(name: &str) -> Icon {
     }
 }
 
-/// What a file row stands for (spec §6): an audio file a sample, a preset file a preset, anything else a file.
-fn file_item(name: &str, path: &str) -> Item {
-    if crate::browser_index::is_audio_file(name) {
-        Item::Sample(path.into())
-    } else if crate::presets::is_preset_file(Path::new(path)) || crate::presets::is_factory(Path::new(path)) || crate::channel_states::is_state_file(Path::new(path)) {
-        Item::Preset(path.into())
+/// Classify disk projects before falling back to a generic file row.
+fn file_item(name: &str, path: &Path) -> Item {
+    if crate::project_files::is_project(path) {
+        Item::Project(path.to_path_buf())
+    } else if crate::browser_index::is_audio_file(name) {
+        Item::Sample(path.to_string_lossy().into_owned())
+    } else if crate::presets::is_preset_file(path) || crate::presets::is_factory(path) || crate::channel_states::is_state_file(path) {
+        Item::Preset(path.to_string_lossy().into_owned())
     } else {
-        Item::File(path.into())
+        Item::File(path.to_string_lossy().into_owned())
     }
 }
 
@@ -421,7 +425,7 @@ fn disk_rows(s: &State, dir: &Path, key: &str, depth: u8, out: &mut Vec<Row>) {
                 disk_rows(s, &e.path, &k, depth.saturating_add(1), out);
             }
         } else {
-            let (label, item) = (crate::browser_index::disk_label(&e.name, &e.path, false), file_item(&e.name, &e.path.to_string_lossy()));
+            let (label, item) = (crate::browser_index::disk_label(&e.name, &e.path, false), file_item(&e.name, &e.path));
             out.push(Row { key: k, depth, label, icon: file_icon(&e.name), cat: FILE, open: None, bright: false, item, path: Some(e.path.clone()) });
         }
     }
@@ -669,7 +673,7 @@ fn fav_rows(s: &State, out: &mut Vec<Row>) {
         let name = p.file_name().map_or(f.path.clone(), |n| n.to_string_lossy().into_owned());
         let factory = crate::presets::is_factory(&p);
         let icon = if factory { Icon::FilePreset } else { file_icon(&name) };
-        let item = file_item(&name, &f.path);
+        let item = file_item(&name, &p);
         // A factory preset has no file; a file that is gone is still listed, without its info.
         let disk = (!factory && p.exists()).then_some(p);
         out.push(Row { key: format!("{root}{}", f.path), depth: 0, label: f.label.clone(), icon, cat: FILE, open: None, bright: false, item, path: disk });
@@ -682,6 +686,7 @@ pub fn is_favorite(s: &State, row: &Row) -> bool {
         Item::Generator(i) => s.plugdb.lists.gens.iter().any(|e| e.index == *i && e.favorite),
         Item::Effect(i) => s.plugdb.lists.fx.iter().any(|e| e.index == *i && e.favorite),
         Item::Sample(p) | Item::Preset(p) | Item::File(p) => s.browser_favs.iter().any(|f| f.path == *p),
+        Item::Project(p) => s.browser_favs.iter().any(|f| Path::new(&f.path) == p),
         _ => false,
     }
 }

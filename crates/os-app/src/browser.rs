@@ -220,6 +220,7 @@ impl App {
                 return Some(self.star_plugin(&uid, &name));
             }
             Item::Sample(p) | Item::Preset(p) | Item::File(p) => p.clone(),
+            Item::Project(p) => p.to_string_lossy().into_owned(),
             _ => return None,
         };
         let on = if let Some(i) = s.browser_favs.iter().position(|f| f.path == path) {
@@ -542,12 +543,14 @@ impl App {
             }
             self.state.drop_on = target;
         }
+        let opens_project = matches!(item, Item::Project(_)) && self.project_drop_in_workspace();
         if !started {
             self.drag = Some(Drag::Browser { item, label: label.clone(), m0, started: true });
         }
         if let Some((_, ox, oy)) = self.state.browser_drag {
             self.damage_rect(view::ghost_rect(ox, oy));
         }
+        let label = if opens_project { format!("Open {label}") } else { label };
         self.state.browser_drag = Some((label, x, y));
         self.damage_rect(view::ghost_rect(x, y));
     }
@@ -591,7 +594,7 @@ impl App {
                 Win::Mixer => slot(),
                 _ => grid.or(rack),
             },
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::SaveWorkspace | Item::Workspace(_) => None,
+            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => None,
         }?;
         Some((win, r))
     }
@@ -615,6 +618,24 @@ impl App {
         true
     }
 
+    fn project_drop_in_workspace(&self) -> bool {
+        let s = &self.state;
+        let (x, y) = self.mouse;
+        s.surface.is_none() && !self.modal_open() && s.work_rect().contains(x, y)
+    }
+
+    /// Use the existing project drop path, including its save/discard/cancel prompt.
+    fn open_browser_project(&mut self, path: std::path::PathBuf) -> Option<String> {
+        if self.modal_open() {
+            return None;
+        }
+        if !path.is_file() {
+            return Some(format!("Project file is unavailable: {}", path.display()));
+        }
+        self.drop_file(path);
+        None
+    }
+
     /// Release: drop the dragged item on whatever is under the mouse (spec §3).
     pub fn browser_drop(&mut self, item: Item, started: bool) {
         self.state.browser_drag = None;
@@ -622,6 +643,14 @@ impl App {
         self.state.drop_on = None;
         self.invalidate();
         if !started {
+            return;
+        }
+        if let Item::Project(path) = item {
+            if self.project_drop_in_workspace() {
+                if let Some(message) = self.open_browser_project(path) {
+                    self.state.message = Some(message);
+                }
+            }
             return;
         }
         // A preset goes into the plugin under the mouse, or a new instance of its plugin (spec: plugins/presets.md).
@@ -737,7 +766,7 @@ impl App {
                     self.state.message = Some(m);
                 }
             }
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::SaveWorkspace | Item::Workspace(_) => {}
+            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => {}
         }
     }
 
@@ -819,6 +848,10 @@ impl App {
                 } else {
                     self.open_channel_window(i);
                 }
+            }
+            RowCmd::OpenProject => {
+                let Item::Project(path) = row.item else { return None };
+                return self.open_browser_project(path);
             }
             RowCmd::Preview => self.preview_sample(&sample?),
             RowCmd::Send => return send_sample(s, &sample?, &row.label),
@@ -1073,6 +1106,7 @@ pub enum RowCmd {
     Pattern(crate::patterns::Cmd),
     /// The channel's window (its plugin's, Lemon Sampler's, or the channel settings).
     ChannelWindow,
+    OpenProject,
     /// A sample played (§7), loaded into the selected channel, or into a new Lemon Sampler channel.
     Preview,
     Send,
@@ -1157,6 +1191,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             items.push(if s.session.hosted_rows.contains(&key) { it } else { it.off() });
         }
         Item::Workspace(_) => items.push(r("Recall layout", RowCmd::Activate)),
+        Item::Project(_) => items.push(r("Open project", RowCmd::OpenProject)),
         Item::SaveWorkspace => items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace))),
         Item::None if row.key == crate::layout::BROWSER_ROOT => {
             items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace)));
@@ -1171,7 +1206,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         }
     }
     // Files and plugins can be favorites (§10; folders cannot).
-    if matches!(row.item, Item::Sample(_) | Item::Preset(_) | Item::File(_) | Item::Generator(_) | Item::Effect(_)) {
+    if matches!(row.item, Item::Sample(_) | Item::Preset(_) | Item::File(_) | Item::Project(_) | Item::Generator(_) | Item::Effect(_)) {
         sep(&mut items);
         items.push(r("Favorite", RowCmd::Favorite).mark(Mark::Check(view::is_favorite(s, row))));
     }

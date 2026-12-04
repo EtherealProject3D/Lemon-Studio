@@ -55,3 +55,9 @@ Windows build passed. The app suite passed 1,044 tests with 26 ignored, includin
 Baseline: e7597f64d1804510b25978685db91ac313fffea5. The main Windows window uses the native dark title bar and system resize borders. Dragging empty app toolbar space also enters the native move loop, which Windows Snap and FancyZones observe. The minimum Windows client size is 780 × 400 logical pixels. LP-001 internal magnets and LP-002 workspace snapshots still operate inside the window. Detached editor windows retain their existing frame handling.
 
 Changed `crates/lemonstudio/src/main.rs`, `crates/os-app/src/app.rs`, and `crates/os-app/src/views/toolbar.rs`. Windows build passed. The app suite passed 1,044 tests with 26 ignored, including the Genesis fixture. On Windows 11 the staged build showed the native caption; dragging the restored window to the top edge maximized it. Started the installed PowerToys and confirmed FancyZones was running with the active three-zone layout. The user accepted the staged behavior. An automated Shift-drag zone drop and flyout selection were not recorded. PowerToys settings and the permanent installation were left untouched.
+
+## LP-004 open projects from the Browser
+
+Baseline: e41c4870b64d7f1f022ae898f98482c044dbf571. In the Browser, right-click a .lemon or .flp and choose Open project, or drag the entry into the main workspace. Both paths reuse the existing Save / Discard / Cancel flow. A missing project file leaves the current session in place. Project rows remain eligible for Browser favorites.
+
+Changed `crates/os-app/src/browser.rs` and `crates/os-app/src/views/browser.rs`. The Windows build compiled. At the user's request, tests and desktop acceptance were left to them. The staged Classic profile lists two copied projects under LP-004 Test Projects. The permanent installation and the original projects were left untouched.
