@@ -35,3 +35,9 @@ Baseline: LP-010A commit 6f878156 on the isolated personal checkout. Implementat
 Moving an internal window or dragging an existing resize handle aligns nearby edges with the workspace or another visible internal window within eight logical pixels. Holding Alt bypasses the magnets. The Channel Rack keeps its existing row and step increments. Native window sizing uses its existing event handlers.
 
 Windows build passed. Application suite passed 1,044 tests with 26 ignored, including Genesis tests with the reference fixture. In the Classic desktop build, the Channel Rack snapped to the workspace and resizing the Mixer snapped its top edge against the rack while its bottom stayed in place. Vital appeared in the instrument picker and its editor opened. LP-010A hands-on Genesis playback, preset export and save/reopen are still pending. No permanent deployment was performed.
+
+### Keep windows inside the workspace
+
+Follow-up to 22efbf74628ae2f926a619f8e756f5ccf71bf347. Window moves and built-in resize handles stop at the workspace edges, even with Alt held. If a minimum-size window or fixed-size plugin editor is too large, it is pinned at the top or left of the workspace on the oversized axis. The same position constraint applies to docked Windows plugin editors. Detached windows retain their existing desktop behavior.
+
+Changed `crates/os-app/src/app.rs`, `crates/os-app/src/win_clamp.rs`, and `crates/lemonstudio/src/frames/win32.rs`. Windows build and isolated Classic startup passed. The app suite passed 1,043 tests with 26 ignored, including movement, resize, workspace shrink and the Genesis fixture. The Windows plugin-frame change was build-checked; plugin editor dragging was not manually retested.

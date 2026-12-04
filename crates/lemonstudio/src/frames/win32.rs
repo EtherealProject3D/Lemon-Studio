@@ -289,10 +289,8 @@ impl FrameWindow {
                 unsafe { refit(self.hwnd, w) };
             }
         }
-        // The workspace may have shrunk: the window keeps its part in it (`os_app::win_clamp::keep_px`).
         if work[2] > work[0] && work[3] > work[1] {
-            let k = self.scale();
-            self.place(|me| os_app::win_clamp::keep_px((me[0], me[1]), me[2] - me[0], work, k));
+            self.place(|me| os_app::win_clamp::inside_px(me, work));
         }
         unsafe { apply_clip(self.hwnd, &self.state) };
     }
@@ -967,8 +965,8 @@ unsafe fn unhold(w: &mut Win) {
 }
 
 /// Where a window moved by hand to `p` goes (spec: ui/settings-choices.md "Advanced: Don't limit windows to screen
-/// (2026-10-16)"): a docked one (`p` in the parent's client area) keeps its part in the workspace it was clipped to
-/// (`os_app::win_clamp::keep_px`); a detached one (`p` on screen) keeps its title bar on the screens unless "Don't
+/// (2026-10-16)"): a docked one (`p` in the parent's client area) stays within the workspace at its editor size
+/// (`os_app::win_clamp::inside_px`); a detached one (`p` on screen) keeps its title bar on the screens unless "Don't
 /// limit windows to screen" is on (`os_app::win_clamp::bar_on_screens`).
 fn kept(hwnd: HWND, w: &Win, docked: bool, p: (i32, i32)) -> (i32, i32) {
     let mut r: RECT = unsafe { std::mem::zeroed() };
@@ -977,7 +975,7 @@ fn kept(hwnd: HWND, w: &Win, docked: bool, p: (i32, i32)) -> (i32, i32) {
     if docked {
         let work = w.state.borrow().clip.as_ref().map(|c| c.0);
         return match work {
-            Some(work) if work[2] > work[0] && work[3] > work[1] => os_app::win_clamp::keep_px(p, width, work, w.scale),
+            Some(work) if work[2] > work[0] && work[3] > work[1] => os_app::win_clamp::inside_px([p.0, p.1, p.0 + width, p.1 + r.bottom - r.top], work),
             _ => p,
         };
     }

@@ -1326,20 +1326,21 @@ impl State {
         Rect::new(left, top, (self.screen.0 - left).max(0.0), (self.screen.1 - top).max(0.0))
     }
 
-    /// The window's floating rect, kept at least its minimum size and at most the screen's, with its part in the
-    /// workspace (`win_clamp::keep`).
+    /// The window's floating rect, fitted to the workspace subject to its minimum size.
     pub fn float_rect(&self, w: Win) -> Rect {
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
         }
         let Some(i) = w.slot() else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
         let r = self.wins[i].rect;
-        let (mw, mh) = w.min_size();
-        let (sw, sh) = self.screen;
-        let rw = r.w.min(sw).max(mw);
-        let rh = r.h.min(sh - views::work_y(self)).max(mh);
-        let (x, y) = crate::win_clamp::keep(r.x, r.y, rw, self.work_rect());
-        Rect::new(x, y, rw, rh)
+        let work = self.work_rect();
+        let min = w.min_size();
+        if self.wins[i].mini {
+            let title = crate::win_clamp::inside(Rect::new(r.x, r.y, r.w, TITLE_H), work, (min.0, TITLE_H));
+            Rect::new(title.x, title.y, title.w, r.h.min(work.h).max(min.1))
+        } else {
+            crate::win_clamp::inside(r, work, min)
+        }
     }
 
     /// Where window `w` paints and takes clicks: its rect plus, while it floats, the resize zones past its edges.
@@ -4481,7 +4482,7 @@ impl App {
         self.state.screen = canvas.size();
         self.state.ui_scale = canvas.scale;
         self.state.motion.get_mut().begin_frame(None);
-        // The main window or the workspace shrank: the windows keep their part in it (`win_clamp::keep_all`). Moved
+        // The main window or workspace shrank: fit the internal windows (`win_clamp::keep_all`). Moved
         // during a partial paint, the next frame is painted whole.
         if crate::win_clamp::keep_all(&mut self.state) && damage.is_some() {
             self.invalidate();
@@ -5877,7 +5878,6 @@ impl App {
                 Drag::Bar(_) => self.invalidate(),
                 Drag::Window { win, dx, dy } => {
                     let old = self.win_bounds(win);
-                    // The window keeps its part in the workspace, whatever "Don't limit windows to screen" says.
                     crate::win_clamp::drag_to(&mut self.state, win, (x - dx, y - dy), !self.alt);
                     let new = self.win_bounds(win);
                     self.damage_rect(old.union(&new));
@@ -5913,6 +5913,7 @@ impl App {
                         }
                         r = crate::win_clamp::snap_resize(&self.state, win, r, active_edges);
                     }
+                    let r = crate::win_clamp::contain_resize(r, self.state.work_rect(), (mw, mh), edges);
                     // On whole px, as a dragged window's place (`win_clamp::set_pos`).
                     let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
                     if let Some(i) = win.slot() {
@@ -5935,7 +5936,10 @@ impl App {
                         let r = crate::win_clamp::snap_resize(s, Win::ChannelRack, r, edges);
                         (r.w, r.h)
                     };
-                    s.rack_size = views::rack::snap_size(s, w, h);
+                    let work = s.work_rect();
+                    s.rack_size = crate::win_clamp::rack_size_inside(
+                        s, views::rack::snap_size(s, w, h), (work.right() - s.rack_pos.0, work.bottom() - s.rack_pos.1),
+                    );
                     let new = views::rack::bounds(&self.state);
                     self.damage_rect(old.union(&new));
                 }
@@ -17153,10 +17157,10 @@ mod tests {
         let (bx, by) = (bar.cx(), bar.cy());
         step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx - 100.0, by - 50.0); });
+        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 100.0, by - 50.0); });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r1 = app.state.win_rect(Win::Mixer);
-        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x - 100.0, r0.y - 50.0, r0.w, r0.h));
+        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 100.0, r0.y - 50.0, r0.w, r0.h));
 
         // Double-click the title bar: maximize, then double-click again: back to r1.
         for want_max in [true, false] {

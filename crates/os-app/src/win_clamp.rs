@@ -4,53 +4,52 @@
 
 //! Where windows may go.
 //!
-//! Windows inside the main window (Playlist, Mixer, Piano roll, Channel rack, the channel settings window, the
-//! Plugin performance monitor, the Tempo tapper and, on Windows, docked plugin windows), whatever General ▸ Advanced
-//! "Don't limit windows to screen" says:
-//! - one dragged by its title bar keeps at least `KEEP_W` px of its width inside the workspace (right of the browser,
-//!   below the toolbar) at the left and at the right, and its top at least `KEEP_TOP` px above the workspace's bottom;
-//!   its title bar never goes above the workspace's top (`keep`). The same holds when the main window or the
-//!   workspace shrinks (`keep_all`; the floating Playlist, Mixer and Piano roll through `State::float_rect`).
-//! - the kept strip can be dragged back: any part of a title bar that isn't a button starts a move (the views' title
-//!   bar hits span the whole bar under the buttons).
-//! - VIEW ▸ Into workspace moves every window that is partly outside fully back in, keeping its size where it fits
-//!   (`App::move_into_workspace`).
-//!
-//! The check is about detached plugin windows (top-level windows of their own): off, a detached window's title bar
-//! stays on the screens (`bar_on_screens`); on, they go anywhere. Windows only: on Linux and macOS plugin windows,
-//! docked or detached, are not limited yet.
-// spec: ui/settings-choices.md "Advanced: Don't limit windows to screen (2026-10-16)"
+//! Internal windows stay in the workspace to the right of the browser and below the toolbar.
+//! If a window's minimum or fixed size exceeds the workspace, its top or left edge stays accessible.
+//! Detached windows use their own screen placement rules.
 
 use os_ui::Rect;
 
 use crate::app::{App, State, Win};
 use crate::views;
 
-/// Width a window keeps inside the workspace at its left and right edges (logical px).
-pub const KEEP_W: f32 = 31.0;
-/// How far above the workspace's bottom a window's top stays at least (logical px).
-pub const KEEP_TOP: f32 = 15.0;
-
-/// Top-left for a window `w` wide wanted at (`x`, `y`): moved as little as it takes to keep `KEEP_W` px of it inside
-/// `work` at either side, its top `KEEP_TOP` px above the bottom and not above the top.
-pub fn keep(x: f32, y: f32, w: f32, work: Rect) -> (f32, f32) {
-    (x.min(work.right() - KEEP_W).max(work.x + KEEP_W - w), y.min(work.bottom() - KEEP_TOP).max(work.y))
-}
-
-/// `keep` in physical px at display scale `k`: top-left `p` of a window `w` wide in `work` ([left, top, right,
-/// bottom]); docked plugin windows.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn keep_px(p: (i32, i32), w: i32, work: [i32; 4], k: f32) -> (i32, i32) {
-    let (kw, kt) = ((KEEP_W * k).round() as i32, (KEEP_TOP * k).round() as i32);
-    (p.0.min(work[2] - kw).max(work[0] + kw - w), p.1.min(work[3] - kt).max(work[1]))
-}
-
-/// `r` moved fully into `work`, as little as it takes; too wide or too tall, it shrinks to the workspace, though not
-/// below `min`, and then starts at the workspace's left or top edge.
+/// Fit a window into the workspace, keeping its size where possible and respecting its minimum.
 pub fn inside(r: Rect, work: Rect, min: (f32, f32)) -> Rect {
     let w = r.w.min(work.w).max(min.0);
     let h = r.h.min(work.h).max(min.1);
-    Rect::new(r.x.min(work.right() - w).max(work.x), r.y.min(work.bottom() - h).max(work.y), w, h)
+    let (x, y) = contained_position(Rect::new(r.x, r.y, w, h), work);
+    Rect::new(x, y, w, h)
+}
+
+fn contained_position(r: Rect, work: Rect) -> (f32, f32) {
+    (r.x.min(work.right() - r.w).max(work.x), r.y.min(work.bottom() - r.h).max(work.y))
+}
+
+/// Constrain a resize while keeping the opposite edge fixed.
+pub fn contain_resize(mut r: Rect, work: Rect, min: (f32, f32), edges: u8) -> Rect {
+    use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
+
+    if edges & EDGE_L != 0 {
+        let right = r.right();
+        r.x = r.x.max(work.x).min(right - min.0);
+        r.w = right - r.x;
+    } else if edges & EDGE_R != 0 {
+        r.w = r.w.min(work.right() - r.x).max(min.0);
+    }
+    if edges & EDGE_T != 0 {
+        let bottom = r.bottom();
+        r.y = r.y.max(work.y).min(bottom - min.1);
+        r.h = bottom - r.y;
+    } else if edges & EDGE_B != 0 {
+        r.h = r.h.min(work.bottom() - r.y).max(min.1);
+    }
+    r
+}
+
+/// Keep the rack in whole steps and rows while fitting the available space.
+pub fn rack_size_inside(s: &State, size: (f32, f32), available: (f32, f32)) -> (f32, f32) {
+    let fit = views::rack::snap_size(s, available.0 - views::rack::STEP_W / 2.0, available.1 - views::rack::ROW_H / 2.0);
+    (size.0.min(fit.0), size.1.min(fit.1))
 }
 
 /// `inside` in physical px for a window that keeps its size: the new top-left of `r` ([left, top, right, bottom]).
@@ -179,15 +178,15 @@ pub fn drag_to(s: &mut State, w: Win, want: (f32, f32), snap: bool) {
         if snap {
             let targets = SnapTargets::new(s, w);
             let dx = targets.offset(r, false, &[r.x, r.right()], |dx| {
-                keep(r.x + dx, r.y, r.w, work).0 == r.x + dx
+                contained_position(Rect::new(r.x + dx, r.y, r.w, r.h), work).0 == r.x + dx
             });
             let dy = targets.offset(r, true, &[r.y, r.bottom()], |dy| {
-                keep(r.x, r.y + dy, r.w, work).1 == r.y + dy
+                contained_position(Rect::new(r.x, r.y + dy, r.w, r.h), work).1 == r.y + dy
             });
             r.x += dx;
             r.y += dy;
         }
-        set_pos(s, w, keep(r.x, r.y, r.w, work));
+        set_pos(s, w, contained_position(r, work));
     }
 }
 
@@ -215,18 +214,22 @@ pub fn snap_resize(s: &State, w: Win, r: Rect, edges: u8) -> Rect {
     snapped
 }
 
-/// The windows placed by position (Channel rack, channel settings, Plugin performance monitor, Tempo tapper) keep their
-/// part in the workspace as it is now (the main window or the workspace shrank); the floating Playlist, Mixer and Piano
-/// roll are kept where they are shown (`State::float_rect`). Returns whether a window moved.
+/// Refit placed windows after the workspace changes. Slotted windows are fitted when drawn.
 pub fn keep_all(s: &mut State) -> bool {
     let work = s.work_rect();
     if work.w <= 0.0 || work.h <= 0.0 {
         return false;
     }
     let mut moved = false;
+    if !s.is_detached(Win::ChannelRack) {
+        let size = rack_size_inside(s, s.rack_size, (work.w, work.h));
+        moved = size != s.rack_size;
+        s.rack_size = size;
+    }
     for w in crate::floating::PLACED.iter().map(|p| p.win) {
+        if s.is_detached(w) { continue; }
         let Some(r) = rect_of(s, w) else { continue };
-        let pos = keep(r.x, r.y, r.w, work);
+        let pos = contained_position(r, work);
         if pos != (r.x, r.y) {
             set_pos(s, w, pos);
             moved = true;
@@ -249,15 +252,7 @@ impl App {
                 s.wins[i].rect = inside(s.float_rect(w), work, w.min_size());
             }
         }
-        // The rack's side that doesn't fit, in whole steps or rows (`snap_size` rounds to the nearest: half one less).
-        let r = views::rack::rect(s);
-        let fit = views::rack::snap_size(s, work.w - views::rack::STEP_W / 2.0, work.h - views::rack::ROW_H / 2.0);
-        if r.w > work.w {
-            s.rack_size.0 = fit.0;
-        }
-        if r.h > work.h {
-            s.rack_size.1 = fit.1;
-        }
+        s.rack_size = rack_size_inside(s, s.rack_size, (work.w, work.h));
         for w in crate::floating::PLACED.iter().map(|p| p.win) {
             if let Some(r) = rect_of(s, w) {
                 let to = inside(r, work, (r.w, r.h));
@@ -302,30 +297,6 @@ mod tests {
     }
 
     const WORK: Rect = Rect { x: 209.0, y: 83.0, w: 1711.0, h: 997.0 };
-
-    /// Spec "Lemon Studio": at least 31 px of the width stays inside the workspace at the left and at the right, the
-    /// top at least 15 px above the workspace's bottom, the title bar never above the workspace's top.
-    #[test]
-    fn keep_holds_each_edge() {
-        let w = 500.0;
-        // Inside: unchanged.
-        assert_eq!(keep(400.0, 300.0, w, WORK), (400.0, 300.0));
-        // Left: the right edge 31 px right of the workspace's left edge.
-        let (x, _) = keep(-4000.0, 300.0, w, WORK);
-        assert_eq!(x + w, WORK.x + 31.0);
-        // Right: the left edge 31 px left of the workspace's right edge.
-        assert_eq!(keep(9000.0, 300.0, w, WORK).0, WORK.right() - 31.0);
-        // Down: the top 15 px above the bottom.
-        assert_eq!(keep(400.0, 9000.0, w, WORK).1, WORK.bottom() - 15.0);
-        // Up: never above the workspace's top.
-        assert_eq!(keep(400.0, -50.0, w, WORK).1, WORK.y);
-        // Partly out, past the limits nowhere: unchanged (only the title bar inside at the right was kept by FL too).
-        assert_eq!(keep(WORK.right() - 106.0, 300.0, w, WORK), (WORK.right() - 106.0, 300.0));
-        // The same in physical px at 150 %: 47 and 23 px.
-        let work = [314, 125, 2880, 1620];
-        assert_eq!(keep_px((-9000, -9000), 750, work, 1.5), (314 + 47 - 750, 125));
-        assert_eq!(keep_px((9000, 9000), 750, work, 1.5), (2880 - 47, 1620 - 23));
-    }
 
     /// Spec "Lemon Studio": Into workspace moves a window fully back in, keeping its size where it fits.
     #[test]
@@ -427,61 +398,33 @@ mod tests {
         rect_of(&app.state, w).expect("a floating window")
     }
 
-    /// Spec "Lemon Studio": dragged by the title bar far past each edge, every window keeps its part in the
-    /// workspace: 31 px at the left and right, its top 15 px above the bottom, never above the top.
     #[test]
-    fn dragged_windows_keep_their_part() {
+    fn dragged_windows_stay_inside_the_workspace() {
         let Some(mut c) = canvas(1920, 1080) else { return };
         let mut app = app_with_windows(&mut c);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let work = app.state.work_rect();
         for w in WINDOWS {
-            let work = app.state.work_rect();
-            drag(&mut app, &mut c, w, all, (-5000.0, 0.0));
-            assert_eq!(rect(&app, w).right(), work.x + KEEP_W, "{w:?} past the left");
-            drag(&mut app, &mut c, w, all, (9000.0, 0.0));
-            assert_eq!(rect(&app, w).x, work.right() - KEEP_W, "{w:?} past the right");
-            drag(&mut app, &mut c, w, all, (-6000.0, 5000.0));
-            assert_eq!(rect(&app, w).y, work.bottom() - KEEP_TOP, "{w:?} past the bottom");
-            drag(&mut app, &mut c, w, all, (0.0, -5000.0));
-            assert_eq!(rect(&app, w).y, work.y, "{w:?} past the top");
+            app.alt = true;
+            drag(&mut app, &mut c, w, all, (-5000.0, -5000.0));
+            let r = rect(&app, w);
+            assert_eq!((r.x, r.y), (work.x, work.y), "{w:?} top-left");
+            app.alt = false;
+            drag(&mut app, &mut c, w, all, (9000.0, 5000.0));
+            let r = rect(&app, w);
+            assert_eq!((r.right(), r.bottom()), (work.right(), work.bottom()), "{w:?} bottom-right");
         }
     }
 
-    /// Spec "Lemon Studio": the strip kept at the left (and at the right, and at the bottom) can be grabbed: every part
-    /// of the title bar in it that isn't a button starts a move, and dragging it brings the window back.
     #[test]
-    fn the_kept_strip_drags_back() {
-        let Some(mut c) = canvas(1920, 1080) else { return };
-        let mut app = app_with_windows(&mut c);
-        // Without the browser the workspace starts at the screen's left edge: only the strip is visible there.
-        app.state.show_browser = false;
-        let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
-        // What may take a press on a title bar instead of the move: its controls (buttons, menus, tools, knobs, boxes:
-        // all small) and the frame's resize edges.
-        let control = |a: &Action, r: Rect| matches!(a, Action::WinResize(..) | Action::RackResize(_)) || (*a != Action::Swallow && r.w <= 100.0 && r.h <= 32.0);
-        for w in WINDOWS {
-            let work = app.state.work_rect();
-            for (out, strip, back) in [
-                ((-5000.0, 0.0), Rect::new(work.x, work.y, KEEP_W, work.h), (400.0, 0.0)),
-                ((9000.0, 0.0), Rect::new(work.right() - KEEP_W, work.y, KEEP_W, work.h), (-400.0, 0.0)),
-                ((0.0, 5000.0), Rect::new(work.x, work.bottom() - KEEP_TOP, work.w, KEEP_TOP), (0.0, -300.0)),
-            ] {
-                drag(&mut app, &mut c, w, all, out);
-                // In the strip, the title bar's hits are the move and the controls.
-                let points = bar_points(&app, w, strip);
-                assert!(!points.is_empty(), "{w:?}: no title bar in {strip:?}");
-                for (x, y) in points {
-                    let h = app.top_hit(x, y).map(|h| (h.action.clone(), h.rect));
-                    assert!(h.as_ref().is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)), "{w:?} at ({x}, {y}): {h:?}");
-                }
-                let before = rect(&app, w);
-                app.alt = true; // Assert the exact displacement in free movement.
-                drag(&mut app, &mut c, w, strip, back);
-                app.alt = false;
-                let after = rect(&app, w);
-                assert_eq!((after.x - before.x, after.y - before.y), back, "{w:?} dragged back from {strip:?}");
-            }
-        }
+    fn resizing_stops_at_workspace_edges() {
+        use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
+        let work = Rect::new(200.0, 80.0, 800.0, 700.0);
+        let min = (520.0, 220.0);
+        let bottom_right = contain_resize(Rect::new(300.0, 120.0, 1000.0, 900.0), work, min, EDGE_R | EDGE_B);
+        assert_eq!(bottom_right, Rect::new(300.0, 120.0, 700.0, 660.0));
+        let top_left = contain_resize(Rect::new(0.0, 0.0, 900.0, 600.0), work, min, EDGE_L | EDGE_T);
+        assert_eq!(top_left, Rect::new(200.0, 80.0, 700.0, 520.0));
     }
 
     /// Spec "Lemon Studio": VIEW ▸ Into workspace moves every window that is partly outside fully back in, keeping its
@@ -556,9 +499,9 @@ mod tests {
         }
     }
 
-    /// Spec "Lemon Studio": a smaller main window or a wider browser keeps every window's part in the workspace.
+    /// A smaller main window or a wider browser brings floating windows inside.
     #[test]
-    fn a_shrinking_workspace_keeps_the_part() {
+    fn a_shrinking_workspace_keeps_windows_inside() {
         let Some(mut c) = canvas(1920, 1080) else { return };
         let mut app = app_with_windows(&mut c);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
@@ -571,7 +514,7 @@ mod tests {
         assert_eq!(work.right(), 1200.0);
         for w in WINDOWS {
             let r = rect(&app, w);
-            assert_eq!((r.x, r.y), (work.right() - KEEP_W, work.bottom() - KEEP_TOP), "{w:?}");
+            assert_eq!((r.x, r.y), ((work.right() - r.w).max(work.x), (work.bottom() - r.h).max(work.y)), "{w:?}");
         }
         // Off the left with the browser hidden; the browser comes back.
         app.state.show_browser = false;
@@ -584,7 +527,7 @@ mod tests {
         let work = app.state.work_rect();
         assert!(work.x > 0.0);
         for w in WINDOWS {
-            assert_eq!(rect(&app, w).right(), work.x + KEEP_W, "{w:?}");
+            assert_eq!(rect(&app, w).x, work.x, "{w:?}");
         }
     }
 }
