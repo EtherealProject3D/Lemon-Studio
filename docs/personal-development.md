@@ -1,0 +1,22 @@
+# LP-010A personal development safeguards
+
+- Fork main: `68e59a57ccff2c59c2a769c7625050fa86e2cd54`.
+- Genesis checkout: `24ca3d28baccc6b165f9f8d25d011072f34e8189`. Fork Genesis branch: `4a33f21fc9a52dd2f62e3236041c04197ed16cf2`.
+- Previous upstream base: `cfce31d6194de5d2169d3301722e487fa69aa6ac`.
+- Verified upstream main: `c8f404f85d0f8d289a0ef45688e2157449197c31`.
+- Integration commit: `1b5d8506ff492b2915bee7f60e01208164b4e712` on the local `codex/lemon-lp-010a` branch.
+
+## Synchronize
+
+Inspect the active Genesis checkout and read fork and upstream heads. Use an isolated clone of the chosen Genesis commit so commits that exist only locally are included. Fetch fork and upstream into that clone, review divergence and merge the reviewed upstream SHA into a dedicated personal branch. Keep the upstream merge and personal changes in separate commits. Review any overlap with Genesis with particular attention to shared open/import and playlist code. Confirm both reviewed inputs are ancestors of the candidate. Keep the fork's stable main and the Genesis branch out of personal integration.
+
+## Windows regression gate
+
+1. Run `cargo test --locked -p os-vgm`, `cargo test --locked -p os-app --lib genesis_import` and `cargo build --locked -p lemonstudio`. For real-track assertions, set `GENESIS_TEST_VGM` to an approved local fixture. Review individual test output when no fixture is supplied. Run the existing workspace CI for a release candidate.
+2. Launch the source build with `OPENSTUDIO_USER_DIR` set to a new absolute staging profile in that process. Leave release-channel build variables unset. Store smoke projects in staging and test with copies of library samples. Select Classic in the staged profile.
+3. Verify application startup, audio playback, opening and saving a copied project, and Genesis VGM/VGZ import with channel selection, PSG and FM playback, and YM2612 preset export. Verify the browser points at `D:\Audio Production` and that samples resolve. Close and reopen the staged project. Record pass, fail or pending for each check.
+4. With the permanent app closed and the candidate committed, run `pwsh -File tools/Backup-PersonalInstall.ps1`. The script copies and hashes the full installation, verifies a candidate Git bundle and copies its report to the clipboard. Save a separate copy of the actual per-user settings folder before a deployment that can migrate settings. The default settings folder is `%APPDATA%\Lemon Studio`; an absolute `OPENSTUDIO_USER_DIR` overrides it.
+5. Deploy to `C:\Program Files\Lemon Studio` only after manual acceptance. Record the deployed binaries and their hashes. Keep user settings and the shared library outside the installation replacement. For rollback, close the app, preserve the failed installation under a separate name and restore the verified installation snapshot. Verify installed hashes and launch using the original profile. Restore its settings snapshot if the candidate migrated settings.
+
+LP-010A uses source builds and isolated staging. The verified custom update channel is LP-010B.
+
