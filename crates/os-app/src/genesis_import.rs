@@ -75,6 +75,8 @@ pub fn load_extended(
             name: format!("FM {channel}"),
             notes: Vec::new(),
             controls: Vec::new(),
+            bank: 0,
+            program: 0,
         };
 
         let mut points = BTreeMap::<u32, i32>::new();
@@ -161,6 +163,8 @@ pub fn load_extended(
                 name: format!("PSG Tone {channel}"),
                 notes: Vec::new(),
                 controls: Vec::new(),
+                bank: 0,
+                program: 0,
             };
 
             let mut pitch_points =
@@ -260,6 +264,8 @@ pub fn load_extended(
                 name: "PSG Noise Guide".into(),
                 notes: Vec::new(),
                 controls: Vec::new(),
+                bank: 0,
+                program: 0,
             };
 
             let mut volume_points =
