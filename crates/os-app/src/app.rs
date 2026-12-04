@@ -1118,6 +1118,7 @@ pub use crate::user_dir::THEME_DIR;
 pub struct State {
     /// The desktop shell supplies the main window caption and its system buttons.
     pub native_main_caption: bool,
+    pub integrated_main_caption: bool,
     /// The open project and what goes with it (`crate::session`).
     pub session: crate::session::Session,
     /// The parameters tweaked last, newest first ("Most recent", "Second most recent": Tools and Add menus).
@@ -1627,6 +1628,7 @@ impl App {
             audio_playing: false,
             state: State {
                 native_main_caption: false,
+                integrated_main_caption: false,
                 session: crate::session::Session::new(project, transport, crate::settings_file::store()),
                 editor_host: Default::default(),
                 tweaks: Vec::new(),
@@ -9858,7 +9860,7 @@ impl App {
     fn bar_drop(&mut self, d: crate::toolbar::BarDrag) {
         let width = self.state.screen.0 / views::band_k(&self.state);
         let p = views::toolbar::palette(&self.state, width).rect;
-        let to = crate::toolbar::drop_at(&self.state.bar, width, &d, self.band_mouse(), (p.y, p.bottom()));
+        let to = crate::toolbar::drop_at(&self.state.bar, views::toolbar::placement_width(&self.state, width), &d, self.band_mouse(), (p.y, p.bottom()));
         let mut l = self.state.bar.layout.clone();
         if crate::toolbar::apply(&mut l, &d, to) {
             self.set_toolbar_layout(l);

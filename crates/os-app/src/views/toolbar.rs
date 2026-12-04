@@ -30,7 +30,22 @@ pub fn room(width: f32, full: f32) -> f32 {
 
 /// `room` for the band of `s`, `width` px wide.
 pub fn fit(s: &State, width: f32) -> f32 {
-    room(width, crate::toolbar::natural_width(&s.bar.layout, s.bar.editing))
+    room(panel_width(s, width), crate::toolbar::natural_width(&s.bar.layout, s.bar.editing))
+}
+
+const WINDOW_BUTTON_ROOM: f32 = 82.0;
+
+fn panel_width(s: &State, width: f32) -> f32 {
+    if s.integrated_main_caption { (width - WINDOW_BUTTON_ROOM).max(0.0) } else { width }
+}
+
+pub(crate) fn placement_width(s: &State, width: f32) -> f32 {
+    let logo_room = if s.integrated_main_caption && s.bar.layout.logo { crate::toolbar::LOGO_ROOM } else { 0.0 };
+    panel_width(s, width) + logo_room
+}
+
+pub(super) fn place_panels(s: &State, width: f32) -> Vec<Placed> {
+    place(&s.bar.layout, placement_width(s, width), s.bar.editing)
 }
 
 /// The Toolbars menu's switches (spec: ui/toolbar-menu.md §8): app-wide, kept in `settings.txt` across runs but for
@@ -176,7 +191,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Empty toolbar areas drag the window (registered first, so controls win).
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
-    let placed = place(l, width, editing);
+    let placed = place_panels(s, width);
     for row in 0..rows {
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
@@ -211,13 +226,23 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         grips(ui, s);
     }
 
+    if s.integrated_main_caption {
+        caption_buttons(ui, At { dx: width - 72.0, dy: 0.0 });
+        if l.logo && rows > 1 {
+            let logo = Rect::new(width - WINDOW_BUTTON_ROOM, ROW_H, WINDOW_BUTTON_ROOM, ROW_H - 1.0);
+            paint_logo(ui, logo, logo.cx(), logo.cy(), 15.0, editing, lemon);
+        }
+        if fit.is_finite() {
+            overflow(ui, panel_width(s, width), h);
+        }
+        return;
+    }
+
     // Panels left out (spec: ui/ui-scaling.md §1 "Toolbars scaling"): the ▶ arrow at the band's right end, in the logo's
     // place. Hovering it says why; a click does nothing.
     let mid = (h / 2.0).floor();
     if fit.is_finite() {
-        let r = Rect::new(width - MORE_W, 0.0, MORE_W, h);
-        ui.hit(r, Action::Swallow, MORE_HINT);
-        os_ui::kit::triangle(ui.c, r.cx(), mid, 5.0, os_ui::kit::Dir::Right, t.glyph);
+        overflow(ui, width, h);
         return;
     }
     if !l.logo {
@@ -229,13 +254,24 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let end = placed.iter().map(|p| p.x + p.w).fold(0.0, f32::max);
     let lx = (width - 45.0).max(end + 47.0);
     let r = Rect::new(lx - 35.0, 0.0, 78.0, h - 1.0);
+    paint_logo(ui, r, lx, mid, 26.0 * h / 81.0, editing, lemon);
+}
+
+fn overflow(ui: &mut Ui, width: f32, height: f32) {
+    let r = Rect::new(width - MORE_W, 0.0, MORE_W, height);
+    ui.hit(r, Action::Swallow, MORE_HINT);
+    os_ui::kit::triangle(ui.c, r.cx(), r.cy().floor(), 5.0, os_ui::kit::Dir::Right, ui.t.glyph);
+}
+
+fn paint_logo(ui: &mut Ui, r: Rect, x: f32, y: f32, size: f32, editing: bool, lemon: bool) {
+    let t = ui.t;
     if editing {
         ui.hit(r, Action::Bar(BarHit::Logo), "Logo - drag onto the palette to take it off");
         frame(ui, r.inset(2.0));
     } else {
         ui.hit(r, Action::MenuItem(menus::HELP_MENU, menus::HELP_ABOUT), "About Lemon Studio");
     }
-    icons::logo(ui.c, lx, mid, 26.0 * h / 81.0, if lemon { t.toolbar_edge } else { t.toolbar_line });
+    icons::logo(ui.c, x, y, size, if lemon { t.toolbar_edge } else { t.toolbar_line });
 }
 
 /// A group separator at band x `x` of row `row`.
@@ -279,7 +315,11 @@ fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
 
 /// Caption buttons.
 fn caption(ui: &mut Ui, c: &Ctx) {
-    let (t, a) = (ui.t, c.a);
+    caption_buttons(ui, c.a);
+}
+
+fn caption_buttons(ui: &mut Ui, a: At) {
+    let t = ui.t;
     for (x, icon, action, hint) in [
         (4.0, Icon::Minimize, Action::Minimize, "Minimize"),
         (24.0, Icon::Restore, Action::Maximize, "Restore / maximize"),
@@ -1124,7 +1164,7 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
     ui.c.fill_rrect(r, 4.0, t.pill.with_alpha(50));
     ui.c.stroke_rrect(r, 4.0, 1.5, t.pill);
     ui.c.text_center(Font::new(13), r, t.text, name);
-    let to = crate::toolbar::drop_at(&s.bar, width, d, (mx, my), (p.rect.y, p.rect.bottom()));
+    let to = crate::toolbar::drop_at(&s.bar, placement_width(s, width), d, (mx, my), (p.rect.y, p.rect.bottom()));
     let Target::Insert { row, idx } = to else { return };
     if matches!(d.moving, Moving::Row(_) | Moving::Logo | Moving::Tile(Tile::Logo)) {
         return;
@@ -1133,7 +1173,7 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
         Moving::Item(r, i) => Some((r, i)),
         _ => None,
     };
-    let others: Vec<Placed> = place(l, width, true).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
+    let others: Vec<Placed> = place_panels(s, width).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
     let x = others.get(idx).map_or_else(|| others.last().map_or(crate::toolbar::GRIP_W, |q| q.x + q.w), |q| q.x);
     let (top, bottom) = l.row_span(row);
     ui.c.fill_rect(Rect::new(x - 1.0, top + 2.0, 2.0, bottom - top - 4.0), t.pill);

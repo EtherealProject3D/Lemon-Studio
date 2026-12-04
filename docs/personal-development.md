@@ -95,3 +95,9 @@ Changed crates/os-app/src/{app,dialog,patterns,playlist,project_forms}.rs and cr
 Baseline cf0225bf360bafb62ed44d9b2e8622973bf4d656. Right-click a named workspace in the Browser to set or clear the default. The Browser marks the selected layout. The stored default applies on desktop startup and when creating an empty or template-based project. Opening an existing project during the session does not apply the default. An absent or stale layout name uses the ordinary behavior.
 
 Changed crates/os-app/src/{app,browser,layout,templates}.rs and crates/os-app/src/views/browser.rs. The locked Windows build passed. Hands-on acceptance is reserved for the user in a separate Classic profile.
+
+### LP-003 integrated toolbar follow-up
+
+Baseline eb4c5609d7aaabd0e90376788dea76f0782a84ac. The user accepted the default workspace and authorized the integrated toolbar. The default Classic toolbar arrangement on Windows puts the menu, volume and transport on the first row and the hint panel on the second. The window buttons use reserved space at the upper right. The Lemon mark has separate space on the second row. User-defined toolbar arrangements retain their panel order. The Windows sizing borders, system maximize hit target and existing native drag path are retained.
+
+Changed crates/lemonstudio/src/{main,main_caption}.rs, crates/os-app/src/{app,toolbar}.rs and crates/os-app/src/views/{mod,toolbar}.rs. The locked Windows build passed. Runtime checks found a 7 px top frame matching the side frame, a native maximize target at 2048 px and 805 px client widths, and no maximize target in the logo row. The staged button toggled maximize and restore. Physical Snap Layout hover, top-edge dragging and FancyZones placement remain for desktop acceptance.

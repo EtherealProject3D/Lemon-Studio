@@ -9,6 +9,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod detached_win;
+#[cfg(windows)]
+mod main_caption;
 mod frames;
 mod plugin_rebuild;
 #[cfg(target_os = "macos")]
@@ -696,6 +698,12 @@ impl ApplicationHandler for Shell {
                     let hwnd = w.hwnd.get() as windows_sys::Win32::Foundation::HWND;
                     // SAFETY: our own live window.
                     unsafe { SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CLIPCHILDREN as isize) };
+                    if main_caption::attach(hwnd) {
+                        self.app.state.integrated_main_caption = true;
+                        if self.app.state.bar.layout == os_app::toolbar::Layout::classic() {
+                            self.app.state.bar.layout = os_app::toolbar::Layout::integrated();
+                        }
+                    }
                 }
             }
         }
@@ -1143,6 +1151,11 @@ impl ApplicationHandler for Shell {
                 if let Some(d) = &damage {
                     self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
                     self.app.paint_region(canvas, d.as_deref());
+                    #[cfg(windows)]
+                    if self.app.state.integrated_main_caption {
+                        let button = self.app.hits.iter().find(|hit| hit.action == os_app::app::Action::Maximize).map(|hit| hit.rect);
+                        main_caption::update(&window, button, scale);
+                    }
                     #[cfg(plugin_windows)]
                     self.app.sync_lift(canvas);
                 }

@@ -119,7 +119,7 @@ pub fn scale_rect(r: Rect, k: f32) -> Rect {
 
 /// The top band's toolbar panels as laid out now, in the band's own px.
 fn placed(s: &State) -> Vec<crate::toolbar::Placed> {
-    crate::toolbar::place(&s.bar.layout, s.screen.0 / band_k(s), s.bar.editing)
+    toolbar::place_panels(s, s.screen.0 / band_k(s))
 }
 
 /// How far toolbar panel `p` is from its home (`toolbar::Panel::home`); `None` when it is not on the toolbar.

@@ -250,6 +250,10 @@ impl Default for Layout {
 }
 
 impl Layout {
+    pub fn integrated() -> Self {
+        PRESETS[8].layout()
+    }
+
     /// The layout of spec ui/main-window.md §1-3.
     pub fn classic() -> Layout {
         PRESETS[0].layout()
@@ -419,7 +423,7 @@ impl Preset {
 use Panel::*;
 
 /// The factory presets, in the Toolbars menu's order.
-pub const PRESETS: [Preset; 8] = [
+pub const PRESETS: [Preset; 9] = [
     Preset {
         name: "Classic",
         rows: &[&[Caption, Hint, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
@@ -448,6 +452,11 @@ pub const PRESETS: [Preset; 8] = [
     Preset { name: "Compact", rows: &[&[Menu, Transport, Time, Pattern, Flex, Caption], &[Hint, SongPos, Windows, Snap]], logo: false },
     Preset { name: "One row", rows: &[&[Menu, Hint, Transport, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption]], logo: false },
     Preset { name: "One row, centered", rows: &[&[Menu, Flex, Transport, Time, Monitor, Pattern, Windows, Flex, Hint, Caption]], logo: false },
+    Preset {
+        name: "Integrated",
+        rows: &[&[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        logo: true,
+    },
 ];
 
 /// Where the user's presets are: the user folder's `Toolbar presets` (in tests the thread's folder, `app::theme_dir`).
