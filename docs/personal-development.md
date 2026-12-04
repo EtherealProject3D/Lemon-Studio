@@ -101,3 +101,11 @@ Changed crates/os-app/src/{app,browser,layout,templates}.rs and crates/os-app/sr
 Baseline eb4c5609d7aaabd0e90376788dea76f0782a84ac. The user accepted the default workspace and authorized the integrated toolbar. The default Classic toolbar arrangement on Windows puts the menu, volume and transport on the first row and the hint panel on the second. The window buttons use reserved space at the upper right. The Lemon mark has separate space on the second row. User-defined toolbar arrangements retain their panel order. The Windows sizing borders, system maximize hit target and existing native drag path are retained.
 
 Changed crates/lemonstudio/src/{main,main_caption}.rs, crates/os-app/src/{app,toolbar}.rs and crates/os-app/src/views/{mod,toolbar}.rs. The locked Windows build passed. Runtime checks found a 7 px top frame matching the side frame, a native maximize target at 2048 px and 805 px client widths, and no maximize target in the logo row. The staged button toggled maximize and restore. Physical Snap Layout hover, top-edge dragging and FancyZones placement remain for desktop acceptance.
+
+### December 3 permanent deployment checkpoint
+
+The user confirmed the upstream update already fixed LP-016 (persistent playhead). LP-015 and LP-016 are both covered by upstream behavior based on the user's checks. No separate implementation was added.
+
+The user authorized promotion of the shared test candidate at 4e3de9e2420553e46ac09ec3ab4525239f1e4365. The installed executable hash matched the candidate (SHA-256 A72B11B8E24E42505FB58DBECD846AD86FE8226E879259C8CB889213E489B237), and its main window opened with the regular shared profile. The installation and all 28 active profile files were backed up and verified in 20261203-215943-b6175c2f under the local development Backups folder. The shared test build stays behind the single Lemon Studio Test Desktop shortcut.
+
+Development is paused. Physical Snap Layouts hover, top-edge dragging, FancyZones placement, and full Genesis playback, preset export, and save/reopen were not rechecked as part of deployment. LP-018 and LP-010B remain open.
