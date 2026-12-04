@@ -254,7 +254,8 @@ fn separator(ui: &mut Ui, x: f32, row: usize, lemon: bool) {
 /// Paints panel `p`; false when one of its buttons did not fit (its row ends there).
 fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
     match p {
-        Panel::Caption => caption(ui, c),
+        Panel::Caption if !c.s.native_main_caption || c.preview => caption(ui, c),
+        Panel::Caption => {}
         Panel::Hint => hint_panel(ui, c),
         Panel::Transport => transport(ui, c),
         Panel::Recording => return recording(ui, c),

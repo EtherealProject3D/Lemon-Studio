@@ -306,7 +306,7 @@ fn screens(el: &ActiveEventLoop) -> Vec<[i32; 4]> {
 }
 
 fn insets(window: &Window) -> (u32, u32, u32, u32) {
-    if is_maximized(window) || window.fullscreen().is_some() {
+    if cfg!(windows) || is_maximized(window) || window.fullscreen().is_some() {
         return (0, 0, 0, 0);
     }
     let k = ui_scale(window) as f32;
@@ -622,11 +622,14 @@ impl ApplicationHandler for Shell {
         splash::step(&self.splash, splash::WINDOW, "Opening the main window");
         let attrs = Window::default_attributes()
             .with_title(version::NAME)
-            .with_decorations(false)
+            .with_decorations(cfg!(windows))
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
             // Layouts are measured at 1920x1080 and are not responsive yet; below this they break.
             .with_min_inner_size(LogicalSize::new(1024.0, 600.0))
             .with_maximized(true);
+        // Keep a useful editor width while allowing the narrower Windows snap and FancyZones regions.
+        #[cfg(windows)]
+        let attrs = attrs.with_min_inner_size(LogicalSize::new(780.0, 400.0)).with_theme(Some(winit::window::Theme::Dark));
         // macOS: the restored size (the window's size once un-maximized) fits the screen; a Mac's screen is often
         // smaller than 1920 x 1080 points, and AppKit would leave the window hanging off it.
         #[cfg(target_os = "macos")]
@@ -680,6 +683,7 @@ impl ApplicationHandler for Shell {
         }
         let context = softbuffer::Context::new(window.clone()).expect("graphics context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
+        self.app.state.native_main_caption = cfg!(windows);
         // Hosted plugins: windows are owned by the main window; scanning loads the .clap files found.
         #[cfg(windows)]
         {
@@ -911,6 +915,10 @@ impl ApplicationHandler for Shell {
                         self.app.want_drag_window = false;
                         if double {
                             set_maximized(&window, !is_maximized(&window));
+                        } else if cfg!(windows) {
+                            // Enter the same system move loop as the native title bar. Snap and FancyZones can track it.
+                            self.app.mouse_up();
+                            let _ = window.drag_window();
                         } else if is_maximized(&window) {
                             // Dragging a maximized window restores it under the cursor, then moves it, once the cursor
                             // has travelled (`unmax`). Without screen coordinates (Linux) the window system's own move

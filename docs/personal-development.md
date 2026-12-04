@@ -49,3 +49,9 @@ Baseline: 5658892b9179c51cc262f9adc8fd9d59f0f552cf. In Browser → All → Works
 Changes are in `crates/os-app/src/{app,browser,layout,patterns}.rs`, `crates/os-app/src/views/{browser,patterns}.rs`, and `crates/os-session/src/settings_file.rs`. Duplicate names are rejected case-insensitively. A failed save leaves the previous saved layouts in place.
 
 Windows build passed. The app suite passed 1,044 tests with 26 ignored, including the Genesis fixture and the Browser save/recall regression. Four settings tests passed. In the isolated Classic build, a named layout saved to disk, restored the hidden Channel Rack on recall, and remained listed after restart. Permanent deployment and the broader LP-010A manual checks remain pending.
+
+## LP-003 Windows desktop snapping
+
+Baseline: e7597f64d1804510b25978685db91ac313fffea5. The main Windows window uses the native dark title bar and system resize borders. Dragging empty app toolbar space also enters the native move loop, which Windows Snap and FancyZones observe. The minimum Windows client size is 780 × 400 logical pixels. LP-001 internal magnets and LP-002 workspace snapshots still operate inside the window. Detached editor windows retain their existing frame handling.
+
+Changed `crates/lemonstudio/src/main.rs`, `crates/os-app/src/app.rs`, and `crates/os-app/src/views/toolbar.rs`. Windows build passed. The app suite passed 1,044 tests with 26 ignored, including the Genesis fixture. On Windows 11 the staged build showed the native caption; dragging the restored window to the top edge maximized it. Started the installed PowerToys and confirmed FancyZones was running with the active three-zone layout. The user accepted the staged behavior. An automated Shift-drag zone drop and flyout selection were not recorded. PowerToys settings and the permanent installation were left untouched.
