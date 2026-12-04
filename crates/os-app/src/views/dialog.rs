@@ -577,7 +577,6 @@ fn well(ui: &mut Ui, r: Rect, line: Option<Color>) {
 pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hint: &'static str) {
     let t = ui.t;
     let lemon = lemon(ui);
-    hit(ui, r, h, hint);
     well(ui, r, focused.then_some(if lemon { t.brand_sel(brand::MAIN) } else { FOCUS_BLUE }));
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
@@ -585,6 +584,11 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     let caret_x = ui.c.text_width(f, fl.before_caret());
     let shift = (caret_x - (inner.w - 2.0)).max(0.0);
     let (x, y) = (inner.x - shift, (r.cy() - lh / 2.0).round());
+    if matches!(h, DHit::Body) {
+        hit(ui, r, h, hint);
+    } else {
+        ui.text_hit(r, Action::Dlg(h), hint, f, x, &fl.text);
+    }
     ui.c.push_clip(inner);
     let mut ink = t.text;
     if focused && fl.all {
@@ -594,7 +598,7 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     }
     ui.c.text(f, x, y, ink, &fl.text);
     if focused {
-        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 2.0, lh), ink);
+        ui.paint_text_caret(Rect::new((x + caret_x).round(), y, 2.0, lh), ink);
     }
     ui.c.pop_clip();
 }

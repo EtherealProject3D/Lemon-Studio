@@ -62,6 +62,7 @@ pub enum Cmd {
 /// Clicks inside the name box, its popups and the confirm dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hit {
+    Text,
     Accept,
     Cancel,
     Suggestions,
@@ -511,7 +512,7 @@ pub fn hit(s: &mut State, h: Hit) {
         Hit::ConfirmOk => delete_current(s),
         Hit::ConfirmCancel => cancel_confirm(s),
         Hit::ConfirmRemember => s.pat_ui.remember = !s.pat_ui.remember,
-        Hit::Inside => {}
+        Hit::Inside | Hit::Text => {}
     }
 }
 

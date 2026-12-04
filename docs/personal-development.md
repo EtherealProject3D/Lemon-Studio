@@ -77,3 +77,9 @@ Baseline: 7057fd8f663b1027eca8f1f692ab2d8d238188d2. Users can drag a disk file o
 Copy/Move to folder starts at the most specific configured Browser location containing the source. Folder navigation clears the old child name so the folder just opened can be selected directly. Naming and File → Save fields show a caret even when empty or when the initial name is selected. The naming prompt now uses the shared text editing keys.
 
 Changed `crates/os-app/src/{browser,browser_files,filedlg,patterns}.rs` and `crates/os-app/src/views/{browser,dialog,mod,patterns}.rs`. The locked Windows build compiled. Hands-on retesting is reserved for the user. The updated Classic profile has fresh Source and Destination folders, and the prior test files and permanent installation remain untouched.
+
+### LP-005 caret and click-to-edit
+
+Baseline: c4629c5de45c16489a5057fd1a1d8caade1eb2d6. Clicking a name clears the initial selection and places the caret at the nearest character boundary. The caret follows the Windows blink preference. Both the Browser naming prompt and the shared fields used by Save As and Rename Project use this behavior.
+
+Changed crates/os-app/src/{app,dialog,patterns,project_forms,project_info_ui,save_form}.rs and crates/os-app/src/views/{dialog,patterns}.rs. The locked Windows build compiled. Hands-on testing is reserved for the user in a separate Classic profile and disposable folder.

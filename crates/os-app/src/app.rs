@@ -19,7 +19,7 @@ use os_model::{ChannelKind, Note, Project};
 #[cfg(test)]
 use os_model::Pattern;
 use os_theme::{Design, Palette, Theme};
-use os_ui::{Canvas, Rect};
+use os_ui::{Canvas, Color, Font, Rect};
 use crate::keys::KeyCode;
 
 use crate::piano::{self, Geom, Overlay, PianoState, Tool};
@@ -554,6 +554,7 @@ fn add_damage(v: &mut Vec<Rect>, r: Rect) {
 /// just them while playing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Live {
+    TextCaret,
     /// The song position display.
     Clock,
     /// Lights for the notes sounding now (rack select slots, piano-roll keys).
@@ -617,6 +618,7 @@ fn resize_zone(note_w: f32) -> f32 {
 }
 
 pub struct Hit {
+    caret_stops: Option<Vec<f32>>,
     pub rect: Rect,
     pub action: Action,
     pub hint: Cow<'static, str>,
@@ -708,7 +710,7 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
                     let p = &self.keep.parts[i];
                     (p.hits.clone(), p.bars.clone(), p.live.clone(), p.area)
                 };
-                let dummy = || Hit { rect: Rect::default(), action: Action::Swallow, hint: Cow::Borrowed(""), win: None, menu: 0, reveal: None };
+                let dummy = || Hit { caret_stops: None, rect: Rect::default(), action: Action::Swallow, hint: Cow::Borrowed(""), win: None, menu: 0, reveal: None };
                 let prev = &mut self.keep.prev;
                 self.hits.extend(hits.map(|k| std::mem::replace(&mut prev[k], dummy())));
                 self.bars.extend_from_slice(&self.keep.prev_bars[bars]);
@@ -754,6 +756,11 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
         let up = |r: Rect| Rect::new(r.x * k, r.y * k, r.w * k, r.h * k);
         for h in &mut self.hits[h0..] {
             h.rect = up(h.rect);
+            if let Some(stops) = &mut h.caret_stops {
+                for x in stops {
+                    *x *= k;
+                }
+            }
         }
         for b in &mut self.bars[b0..] {
             (b.track, b.thumb) = (up(b.track), b.thumb * k);
@@ -777,6 +784,7 @@ pub struct Ui<'a> {
     pub win: Option<Win>,
     keep: &'a mut Keep,
     live: &'a mut Vec<(Live, Rect)>,
+    caret_visible: bool,
     /// Square toolbar buttons are drawn flat (the Toolbars menu, spec: ui/toolbar-menu.md §3).
     pub flat: bool,
     pub motion: &'a std::cell::RefCell<crate::motion::Motion>,
@@ -838,10 +846,24 @@ impl Ui<'_> {
         self.live.truncate(live);
     }
 
+    pub(crate) fn text_hit(&mut self, rect: Rect, action: Action, hint: &'static str, font: Font, x: f32, text: &str) {
+        let stops = text.char_indices().map(|(byte, _)| byte).chain(std::iter::once(text.len()))
+            .map(|byte| x + self.c.text_width(font, &text[..byte])).collect();
+        self.hit(rect, action, hint);
+        self.hits.last_mut().unwrap().caret_stops = Some(stops);
+    }
+
+    pub(crate) fn paint_text_caret(&mut self, rect: Rect, ink: Color) {
+        self.live.push((Live::TextCaret, rect));
+        if self.caret_visible {
+            self.c.fill_rect(rect, ink);
+        }
+    }
+
     /// Register a hit region; returns whether it is hovered (topmost last frame).
     pub fn hit(&mut self, rect: Rect, action: Action, hint: impl Into<Cow<'static, str>>) -> bool {
         let hovered = self.hover.as_ref() == Some(&action) && rect.contains(self.mouse.0, self.mouse.1);
-        self.hits.push(Hit { rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
+        self.hits.push(Hit { caret_stops: None, rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
         hovered
     }
 
@@ -876,13 +898,13 @@ impl Ui<'_> {
     /// it at `rect`. Its hit has no height, so the pointer never finds it.
     pub fn hidden_menu_row(&mut self, rect: Rect, action: Action, menu: u8, reveal: usize) {
         let rect = Rect::new(rect.x, rect.cy(), rect.w, 0.0);
-        self.hits.push(Hit { rect, action, hint: Cow::Borrowed(""), win: self.win, menu, reveal: Some(reveal) });
+        self.hits.push(Hit { caret_stops: None, rect, action, hint: Cow::Borrowed(""), win: self.win, menu, reveal: Some(reveal) });
     }
 
     /// A control that is drawn but does nothing yet: its hit only explains that (hint and click message), so it never
     /// lights up, toggles or acts. Draw the control greyed out: `kit::State::disabled`, `menu_pop_dim` text, or `veil`.
     pub fn off(&mut self, rect: Rect, name: &'static str) {
-        self.hits.push(Hit { rect, action: Action::Placeholder(name), hint: Cow::Owned(off_text(name)), win: self.win, menu: 0, reveal: None });
+        self.hits.push(Hit { caret_stops: None, rect, action: Action::Placeholder(name), hint: Cow::Owned(off_text(name)), win: self.win, menu: 0, reveal: None });
     }
 
     /// Greys out what was just drawn in `rect` (a disabled control without a disabled look of its own): a veil of the
@@ -1406,6 +1428,7 @@ pub struct App {
     live: Vec<(Live, Rect)>,
     /// Playback state the frame shows (see `Shown`).
     shown: Shown,
+    pub(crate) caret_blink: crate::dialog::CaretBlink,
     /// Rects of last frame's overlays (menus, popups...): docked plugin windows are clipped under them.
     overlays: Vec<Rect>,
     /// Each detached window's own hits, mouse and hover while another surface is active (`on_surface`).
@@ -1699,6 +1722,7 @@ impl App {
             keep: Keep::default(),
             live: Vec::new(),
             shown: Shown::default(),
+            caret_blink: Default::default(),
             overlays: Vec::new(),
             screens: Vec::new(),
             native: Vec::new(),
@@ -2381,6 +2405,7 @@ impl App {
 
     /// A dialog opened or closed: Linux's detached plugin windows step back while one is open.
     pub fn modal_changed(&mut self) {
+        self.caret_blink.reset();
         #[cfg(all(plugin_windows, target_os = "linux"))]
         {
             let open = self.modal_open();
@@ -4094,6 +4119,9 @@ impl App {
 
     /// Periodic housekeeping; returns whether a repaint is needed.
     pub fn tick(&mut self) -> bool {
+        if self.caret_blink.tick(crate::anim::now()) {
+            self.damage_live(Live::TextCaret);
+        }
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         // Things the interface added get their ids before anything looks them up (`control::ids`).
@@ -4457,6 +4485,7 @@ impl App {
                 win: None,
                 keep: &mut app.keep,
                 live: &mut app.live,
+                caret_visible: app.caret_blink.visible,
                 flat: app.state.toolbar.flat,
                 motion: &app.state.motion,
                 k: 1.0,
@@ -4528,6 +4557,7 @@ impl App {
             win: None,
             keep: &mut self.keep,
             live: &mut self.live,
+            caret_visible: self.caret_blink.visible,
             flat: self.state.toolbar.flat,
             motion: &self.state.motion,
             k: 1.0,
@@ -5713,6 +5743,13 @@ impl App {
         }
     }
 
+    pub(crate) fn caret_at_pointer(&self, action: &Action) -> Option<usize> {
+        let (x, y) = self.mouse;
+        let hit = self.top_hit(x, y).filter(|hit| &hit.action == action)?;
+        let stops = hit.caret_stops.as_ref()?;
+        Some(stops.windows(2).position(|pair| x < (pair[0] + pair[1]) * 0.5).unwrap_or(stops.len() - 1))
+    }
+
     pub fn top_hit(&self, x: f32, y: f32) -> Option<&Hit> {
         self.hits.iter().rev().find(|h| h.rect.contains(x, y))
     }
@@ -6369,6 +6406,7 @@ impl App {
     }
 
     pub fn mouse_down(&mut self) {
+        self.caret_blink.reset();
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.invalidate();
@@ -7895,6 +7933,7 @@ impl App {
     }
 
     pub fn key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        self.caret_blink.reset();
         self.invalidate();
         // A dialog takes every key.
         if self.modal_open() {
@@ -8675,6 +8714,16 @@ impl App {
     }
 
     pub fn act(&mut self, a: Action) {
+        if a == Action::Pat(crate::patterns::Hit::Text) {
+            if let Some(index) = self.caret_at_pointer(&a) {
+                if let Some(field) = &mut self.state.pat_ui.name_box {
+                    field.fresh = false;
+                    field.caret = Some(index);
+                }
+            }
+            self.invalidate();
+            return;
+        }
         self.note_chosen_row(&a);
         if let Action::Settings(sa) = a {
             return self.settings_act(sa);
@@ -24908,7 +24957,7 @@ mod detach_tests {
         app.state.raise(Win::Mixer);
         app.set_detached(Win::Mixer, true);
         app.mouse_move(640.0, 480.0);
-        app.hits.push(Hit { rect: Rect::new(1.0, 2.0, 3.0, 4.0), action: Action::Swallow, hint: "".into(), win: None, menu: 0, reveal: None });
+        app.hits.push(Hit { caret_stops: None, rect: Rect::new(1.0, 2.0, 3.0, 4.0), action: Action::Swallow, hint: "".into(), win: None, menu: 0, reveal: None });
         let n = app.hits.len();
         app.on_surface(Win::Mixer, |a| {
             a.mouse_move(10.0, 10.0);

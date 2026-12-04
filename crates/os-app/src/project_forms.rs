@@ -116,6 +116,18 @@ impl App {
         self.show_form(Body::Project(Form::Rename(Rename::new(&name, &folder))));
     }
 
+    pub(crate) fn form_place_caret(&mut self, field: u8, index: usize) {
+        let input = match top(self) {
+            Some(Form::Save(f)) if f.focus == field => f.field_mut(),
+            Some(Form::Rename(f)) if field == 0 => &mut f.name,
+            Some(Form::Rename(f)) if f.folder_editable() => &mut f.folder,
+            Some(Form::Export(f)) if field == 0 => &mut f.name,
+            Some(Form::Genesis(f)) if field == 0 => &mut f.tempo,
+            _ => return,
+        };
+        input.place_caret(index);
+    }
+
     /// A click on a part of the top form; `Some` closes it with that answer.
     pub fn form_click(&mut self, h: FHit) -> Option<Reply> {
         if matches!(top(self), Some(Form::Save(_))) {

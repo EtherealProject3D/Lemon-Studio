@@ -293,6 +293,47 @@ pub enum DHit {
     Form(crate::project_forms::FHit),
 }
 
+/// Phase of the custom edit caret. Windows supplies its blink interval.
+pub(crate) struct CaretBlink {
+    period_ms: u32,
+    changed_at: std::time::Instant,
+    focused: bool,
+    pub visible: bool,
+}
+
+impl Default for CaretBlink {
+    fn default() -> Self {
+        #[cfg(windows)]
+        let period_ms = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime() };
+        #[cfg(not(windows))]
+        let period_ms = 530;
+        Self {
+            period_ms: if period_ms == 0 { 530 } else { period_ms },
+            changed_at: crate::anim::now(),
+            focused: true,
+            visible: true,
+        }
+    }
+}
+
+impl CaretBlink {
+    pub fn reset(&mut self) {
+        self.changed_at = crate::anim::now();
+        self.visible = self.focused;
+    }
+
+    pub fn focus(&mut self, focused: bool) {
+        self.focused = focused;
+        self.reset();
+    }
+
+    pub fn tick(&mut self, now: std::time::Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.changed_at).as_millis();
+        let visible = self.focused && (self.period_ms == u32::MAX || (elapsed / u128::from(self.period_ms)) % 2 == 0);
+        std::mem::replace(&mut self.visible, visible) != visible
+    }
+}
+
 /// A one-line text field: the text, the caret (in characters) and whether all of it is selected (typing replaces it).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Field {
@@ -302,6 +343,11 @@ pub struct Field {
 }
 
 impl Field {
+    pub fn place_caret(&mut self, index: usize) {
+        self.caret = index.min(self.len());
+        self.all = false;
+    }
+
     pub fn set(&mut self, s: &str) {
         self.text = s.into();
         self.caret = self.len();
@@ -564,6 +610,7 @@ impl App {
 
     /// A click on a part of the top dialog.
     pub fn dialog_click(&mut self, h: DHit) {
+        let caret = self.caret_at_pointer(&crate::app::Action::Dlg(h.clone()));
         self.invalidate();
         let (x, y) = self.mouse;
         let Some(m) = self.state.dialogs.last_mut() else { return };
@@ -626,8 +673,10 @@ impl App {
             DHit::MarkerValue(spacing) => self.marker_list(spacing),
             // Rename project, Save as and New project: a part that closes the form answers it.
             DHit::Form(h) => {
-                if let Some(reply) = self.form_click(h) {
+                if let Some(reply) = self.form_click(h.clone()) {
                     self.answer(reply);
+                } else if let (crate::project_forms::FHit::Field(field), Some(index)) = (h, caret) {
+                    self.form_place_caret(field, index);
                 }
             }
             _ => {
@@ -650,11 +699,17 @@ impl App {
                             f.focus = Focus::Path;
                             f.path.select_all();
                         }
+                        if let Some(index) = caret {
+                            f.path.place_caret(index);
+                        }
                         Outcome::Stay
                     }
                     DHit::NameField => {
                         f.focus = Focus::Name;
                         f.list_focus = false;
+                        if let Some(index) = caret {
+                            f.name.place_caret(index);
+                        }
                         Outcome::Stay
                     }
                     DHit::Place(i) => {

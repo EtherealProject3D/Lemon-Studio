@@ -190,7 +190,7 @@ impl SaveForm {
     }
 
     /// The field that takes the keys.
-    fn field_mut(&mut self) -> &mut Field {
+    pub(crate) fn field_mut(&mut self) -> &mut Field {
         match self.focus {
             1..=4 => &mut self.info[usize::from(self.focus) - 1],
             _ => &mut self.name,

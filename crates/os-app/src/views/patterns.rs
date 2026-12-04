@@ -97,6 +97,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let inner = Rect::new(field.x + 3.0, field.y + 2.0, field.w - 6.0, field.h - 4.0);
         let caret_width = ui.c.text_width(font, before);
         let x = inner.x + 1.0 - (caret_width - (inner.w - 3.0)).max(0.0);
+        ui.text_hit(field, Action::Pat(Hit::Text), "", font, x, &b.text);
         ui.c.push_clip(inner);
         let mut ink = t.text;
         if b.fresh && !b.text.is_empty() {
@@ -105,7 +106,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             ink = Color::rgb(0xffffff);
         }
         ui.c.text(font, x, field.y + 3.0, ink, &b.text);
-        ui.c.fill_rect(Rect::new((x + caret_width).round(), field.y + 3.0, 2.0, 16.0), ink);
+        ui.paint_text_caret(Rect::new((x + caret_width).round(), field.y + 3.0, 2.0, 16.0), ink);
         ui.c.pop_clip();
         let row = r.y + 29.0;
         let mut x = r.x + 4.0;

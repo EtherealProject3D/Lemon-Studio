@@ -175,6 +175,8 @@ impl App {
     /// Lemon Studio's main window came to the foreground (`on`) or left it: the working time counts only while it is in
     /// front (`WorkClock`).
     pub fn main_focused(&mut self, on: bool) {
+        self.caret_blink.focus(on);
+        self.invalidate();
         self.state.credits.clock.focus(on, crate::anim::now());
     }
 
