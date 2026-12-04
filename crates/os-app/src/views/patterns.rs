@@ -100,9 +100,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.text_hit(field, Action::Pat(Hit::Text), "", font, x, &b.text);
         ui.c.push_clip(inner);
         let mut ink = t.text;
-        if b.fresh && !b.text.is_empty() {
-            let tw = ui.c.text_width(font, &b.text);
-            ui.c.fill_rect(Rect::new(x - 1.0, field.y + 3.0, tw + 2.0, 16.0), Color::rgb(0x3d6a8a));
+        let selection = crate::dialog::selection_range(&b.text, before.chars().count(), b.fresh, b.anchor);
+        ui.paint_text_selection(font, x, field.y + 3.0, 16.0, &b.text, selection, Color::rgb(0x3d6a8a));
+        if b.fresh {
             ink = Color::rgb(0xffffff);
         }
         ui.c.text(font, x, field.y + 3.0, ink, &b.text);

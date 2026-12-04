@@ -747,6 +747,8 @@ pub struct TextEdit {
     pub at: (f32, f32),
     /// The whole text is selected: typing replaces it (the value box opens so, spec: ui/type-in-value.md §1).
     pub sel: bool,
+    pub caret: Option<usize>,
+    pub anchor: Option<usize>,
 }
 
 pub struct PlaylistState {
@@ -3626,7 +3628,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::Chords => crate::chord_tool::last(),
         EditTarget::TypeIn(t, norm) => crate::typein_ui::text(s, t, norm),
     };
-    s.playlist.edit = Some(TextEdit { target, text, at, sel: false });
+    s.playlist.edit = Some(TextEdit { target, text, at, sel: false, caret: None, anchor: None });
 }
 
 /// Enter in the text box.
@@ -4910,6 +4912,17 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         match key {
             Key::Named(NamedKey::Enter) => commit_edit(&mut app.state),
             Key::Named(NamedKey::Escape) => app.state.playlist.edit = None,
+            _ if !matches!(e.target, EditTarget::TypeIn(..)) => {
+                let text = std::mem::take(&mut e.text);
+                let caret = e.caret.unwrap_or_else(|| text.chars().count());
+                let mut field = crate::dialog::Field { text, caret, all: e.sel, anchor: e.anchor };
+                if field.key(key, ctrl, alt) {
+                    e.caret = Some(field.caret);
+                    e.sel = field.all;
+                    e.anchor = field.anchor;
+                }
+                e.text = field.text;
+            }
             // A selected text goes as a whole (the value box, spec: ui/type-in-value.md §1, §8).
             Key::Named(NamedKey::Backspace) => {
                 if std::mem::take(&mut e.sel) {

@@ -116,7 +116,7 @@ impl App {
         self.show_form(Body::Project(Form::Rename(Rename::new(&name, &folder))));
     }
 
-    pub(crate) fn form_place_caret(&mut self, field: u8, index: usize) {
+    pub(crate) fn form_select_text(&mut self, field: u8, index: usize, anchor: Option<usize>) {
         let input = match top(self) {
             Some(Form::Save(f)) if f.focus == field => f.field_mut(),
             Some(Form::Rename(f)) if field == 0 => &mut f.name,
@@ -125,7 +125,7 @@ impl App {
             Some(Form::Genesis(f)) if field == 0 => &mut f.tempo,
             _ => return,
         };
-        input.place_caret(index);
+        input.select_to(index, anchor);
     }
 
     /// A click on a part of the top form; `Some` closes it with that answer.

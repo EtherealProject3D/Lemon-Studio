@@ -329,6 +329,7 @@ pub enum Action {
     /// Picker list background / footer "+".
     PlPickList,
     PlPickAdd,
+    PlEditField,
     PlPopup(usize),
     PlPopupSub(usize),
     /// Channel rack title bar (spec: ui/channel-rack.md §7): options ▸, display filter combo, name-width dots,
@@ -853,6 +854,14 @@ impl Ui<'_> {
         self.hits.last_mut().unwrap().caret_stops = Some(stops);
     }
 
+    pub(crate) fn paint_text_selection(&mut self, font: Font, x: f32, y: f32, height: f32, text: &str, selection: Option<std::ops::Range<usize>>, color: Color) {
+        if let Some(selection) = selection {
+            let left = self.c.text_width(font, &text[..selection.start]);
+            let right = self.c.text_width(font, &text[..selection.end]);
+            self.c.fill_rect(Rect::new(x + left, y, right - left, height), color);
+        }
+    }
+
     pub(crate) fn paint_text_caret(&mut self, rect: Rect, ink: Color) {
         self.live.push((Live::TextCaret, rect));
         if self.caret_visible {
@@ -949,6 +958,7 @@ const PLUGIN_POPUPS: &str = "Menus of detached plugin windows on Linux (dock the
 
 #[derive(Debug, Clone)]
 pub enum Drag {
+    Text { action: Action, anchor: usize },
     /// Settings > MIDI: a handle of the mapping curve window (0 start, 1 middle, 2 end).
     MidiCurve(u8),
     /// Settings > MIDI: a Port or offset box, a step per 8 px up or down (`steps` taken so far).
@@ -5746,8 +5756,42 @@ impl App {
     pub(crate) fn caret_at_pointer(&self, action: &Action) -> Option<usize> {
         let (x, y) = self.mouse;
         let hit = self.top_hit(x, y).filter(|hit| &hit.action == action)?;
+        Self::text_index(hit, x)
+    }
+
+    fn text_index(hit: &Hit, x: f32) -> Option<usize> {
         let stops = hit.caret_stops.as_ref()?;
         Some(stops.windows(2).position(|pair| x < (pair[0] + pair[1]) * 0.5).unwrap_or(stops.len() - 1))
+    }
+
+    fn select_drag_text(&mut self, action: &Action, index: usize, anchor: Option<usize>) {
+        use crate::dialog::DHit;
+        match action {
+            Action::Dlg(DHit::Form(crate::project_forms::FHit::Field(field))) => self.form_select_text(*field, index, anchor),
+            Action::Dlg(DHit::NameField | DHit::PathField) => {
+                if let Some(file) = self.top_file() {
+                    let field = if matches!(action, Action::Dlg(DHit::NameField)) { &mut file.name } else { &mut file.path };
+                    field.select_to(index, anchor);
+                }
+            }
+            Action::Pat(crate::patterns::Hit::Text) => {
+                if let Some(field) = &mut self.state.pat_ui.name_box {
+                    field.caret = Some(index);
+                    field.anchor = anchor;
+                    field.fresh = false;
+                }
+            }
+            Action::PlEditField => {
+                if let Some(field) = &mut self.state.playlist.edit {
+                    field.caret = Some(index);
+                    field.anchor = anchor;
+                    field.sel = false;
+                }
+            }
+            _ => return,
+        }
+        self.caret_blink.reset();
+        self.invalidate();
     }
 
     pub fn top_hit(&self, x: f32, y: f32) -> Option<&Hit> {
@@ -5766,6 +5810,13 @@ impl App {
         }
         if let Some(d) = self.drag.clone() {
             match d {
+                Drag::Text { action, anchor } => {
+                    if let Some(hit) = self.hits.iter().rev().find(|h| h.action == action && h.caret_stops.is_some())
+                        && let Some(index) = Self::text_index(hit, x)
+                    {
+                        self.select_drag_text(&action, index, Some(anchor));
+                    }
+                }
                 Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
                 Drag::Pl(d) => {
                     if let Some(g) = self.pl_grid {
@@ -6425,6 +6476,21 @@ impl App {
         self.pressed = action.clone();
         self.armed = None;
         self.armed_right = None;
+        if let Some(action) = &action
+            && let Some(anchor) = self.caret_at_pointer(action)
+        {
+            match action {
+                Action::PlEditField if !self.modal_open() => {
+                    self.select_drag_text(action, anchor, None);
+                    self.drag = Some(Drag::Text { action: action.clone(), anchor });
+                    return;
+                }
+                Action::Pat(crate::patterns::Hit::Text) | Action::Dlg(_) => {
+                    self.drag = Some(Drag::Text { action: action.clone(), anchor });
+                }
+                _ => {}
+            }
+        }
         // A dialog takes every click (spec: ui/dialogs.md §3).
         if self.modal_open() {
             // The time signature dialog's value list (the app's popup) takes its own; a click anywhere else closes it.
@@ -8719,6 +8785,7 @@ impl App {
                 if let Some(field) = &mut self.state.pat_ui.name_box {
                     field.fresh = false;
                     field.caret = Some(index);
+                    field.anchor = None;
                 }
             }
             self.invalidate();
@@ -8940,6 +9007,7 @@ impl App {
                 let at = views::band_rect(s, Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0));
                 crate::patterns::run(s, crate::patterns::Cmd::FindFirst, (at.x, at.y));
             }
+            Action::PlEditField => {}
             Action::Pat(h) => crate::patterns::hit(s, h),
             Action::Dlg(h) => self.dialog_click(h),
             Action::SongInfo => self.close_song_info(),

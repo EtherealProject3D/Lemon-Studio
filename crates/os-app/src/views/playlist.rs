@@ -1636,12 +1636,21 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
             pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
             _ => "Type, Enter accepts, Esc cancels",
         };
-        ui.hit(r, Action::Swallow, hint);
+        let f = Font::new(14);
+        let inner = Rect::new(r.x + 4.0, r.y + 2.0, r.w - 8.0, r.h - 4.0);
+        let caret = e.caret.unwrap_or_else(|| e.text.chars().count());
+        let byte = e.text.char_indices().nth(caret).map_or(e.text.len(), |(byte, _)| byte);
+        let width = ui.c.text_width(f, &e.text[..byte]);
+        let x = inner.x - (width - (inner.w - 2.0)).max(0.0);
+        ui.text_hit(r, Action::PlEditField, hint, f, x, &e.text);
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
-        ui.c.text_clip(Font::new(14), r.x + 4.0, r.y + 2.0, r.w - 8.0, t.text, &e.text);
-        let cw = ui.c.text_width(Font::new(14), &e.text).min(r.w - 10.0);
-        ui.c.fill_rect(Rect::new(r.x + 5.0 + cw, r.y + 3.0, 1.0, 14.0), t.text);
+        ui.c.push_clip(inner);
+        let selection = crate::dialog::selection_range(&e.text, caret, e.sel, e.anchor);
+        ui.paint_text_selection(f, x, inner.y, inner.h, &e.text, selection, Color::rgb(0x3d6a8a));
+        ui.c.text(f, x, inner.y, t.text, &e.text);
+        ui.paint_text_caret(Rect::new((x + width).round(), r.y + 3.0, 2.0, 14.0), t.text);
+        ui.c.pop_clip();
     }
 }
 

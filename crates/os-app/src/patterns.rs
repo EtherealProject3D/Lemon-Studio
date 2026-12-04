@@ -95,6 +95,7 @@ pub struct NameBox {
     /// The text is selected: the first typed character replaces it.
     pub fresh: bool,
     pub caret: Option<usize>,
+    pub anchor: Option<usize>,
     /// Top-left on screen.
     pub at: (f32, f32),
     pub suggestions: bool,
@@ -159,7 +160,7 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
         BoxTarget::Transpose(_) | BoxTarget::Workspace | BoxTarget::BrowserFile => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
-    s.pat_ui.name_box = Some(NameBox { target, browser_file: None, text, fresh: true, caret: None, at, suggestions: false, palette: false, created: false });
+    s.pat_ui.name_box = Some(NameBox { target, browser_file: None, text, fresh: true, caret: None, anchor: None, at, suggestions: false, palette: false, created: false });
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -537,10 +538,12 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool) -> bool {
                 text: std::mem::take(&mut b.text),
                 caret: b.caret.unwrap_or(len).min(len),
                 all: b.fresh && len != 0,
+                anchor: b.anchor,
             };
             if field.key(key, ctrl, false) {
                 b.caret = Some(field.caret);
                 b.fresh = field.all;
+                b.anchor = field.anchor;
             }
             b.text = field.text;
         }

@@ -83,3 +83,9 @@ Changed `crates/os-app/src/{browser,browser_files,filedlg,patterns}.rs` and `cra
 Baseline: c4629c5de45c16489a5057fd1a1d8caade1eb2d6. Clicking a name clears the initial selection and places the caret at the nearest character boundary. The caret follows the Windows blink preference. Both the Browser naming prompt and the shared fields used by Save As and Rename Project use this behavior.
 
 Changed crates/os-app/src/{app,dialog,patterns,project_forms,project_info_ui,save_form}.rs and crates/os-app/src/views/{dialog,patterns}.rs. The locked Windows build compiled. Hands-on testing is reserved for the user in a separate Classic profile and disposable folder.
+
+### LP-005 drag selection follow-up
+
+Baseline fcdaa0826b423454083f878ed68bb99d278e3b5f. Save dialogs, Browser Rename, rack instrument naming and Playlist inline renaming support selecting part of the text by dragging. A press inside Playlist rename now edits the text without dismissing the box. The user reports that the inherited zoom and pan already meet the LP-015 goal. LP-016 remains pending.
+
+Changed crates/os-app/src/{app,dialog,patterns,playlist,project_forms}.rs and crates/os-app/src/views/{dialog,patterns,playlist}.rs. Locked Windows build passed. Hands-on retesting is reserved for the user in a separate Classic profile.

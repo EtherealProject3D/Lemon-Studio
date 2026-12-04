@@ -340,18 +340,27 @@ pub struct Field {
     pub text: String,
     pub caret: usize,
     pub all: bool,
+    pub anchor: Option<usize>,
 }
 
 impl Field {
     pub fn place_caret(&mut self, index: usize) {
+        self.select_to(index, None);
+    }
+
+    pub fn select_to(&mut self, index: usize, anchor: Option<usize>) {
         self.caret = index.min(self.len());
+        self.anchor = anchor.map(|a| a.min(self.len()));
         self.all = false;
+    }
+
+    pub fn selection(&self) -> Option<std::ops::Range<usize>> {
+        selection_range(&self.text, self.caret, self.all, self.anchor)
     }
 
     pub fn set(&mut self, s: &str) {
         self.text = s.into();
-        self.caret = self.len();
-        self.all = false;
+        self.place_caret(self.len());
     }
 
     pub fn len(&self) -> usize {
@@ -359,6 +368,7 @@ impl Field {
     }
 
     pub fn select_all(&mut self) {
+        self.anchor = None;
         self.all = !self.text.is_empty();
         self.caret = self.len();
     }
@@ -374,18 +384,17 @@ impl Field {
     }
 
     /// Removes a selection; true when there was one.
-    fn take_all(&mut self) -> bool {
-        if !self.all {
-            return false;
-        }
-        self.text.clear();
-        self.caret = 0;
-        self.all = false;
+    fn delete_selection(&mut self) -> bool {
+        let Some(range) = self.selection() else { return false };
+        let index = self.text[..range.start].chars().count();
+        self.text.replace_range(range, "");
+        self.place_caret(index);
         true
     }
 
     pub fn insert(&mut self, s: &str) {
-        self.take_all();
+        self.delete_selection();
+        self.anchor = None;
         let b = self.at(self.caret);
         self.text.insert_str(b, s);
         self.caret += s.chars().count();
@@ -395,33 +404,31 @@ impl Field {
     pub fn key(&mut self, key: &Key, ctrl: bool, alt: bool) -> bool {
         match key {
             Key::Named(NamedKey::Backspace) => {
-                if !self.take_all() && self.caret > 0 {
+                if !self.delete_selection() && self.caret > 0 {
                     self.caret -= 1;
                     let b = self.at(self.caret);
                     self.text.remove(b);
                 }
             }
             Key::Named(NamedKey::Delete) => {
-                if !self.take_all() && self.caret < self.len() {
+                if !self.delete_selection() && self.caret < self.len() {
                     let b = self.at(self.caret);
                     self.text.remove(b);
                 }
             }
             Key::Named(NamedKey::ArrowLeft) => {
-                self.caret = if self.all { 0 } else { self.caret.saturating_sub(1) };
-                self.all = false;
+                let index = self.selection().map_or(self.caret.saturating_sub(1), |r| self.text[..r.start].chars().count());
+                self.place_caret(index);
             }
             Key::Named(NamedKey::ArrowRight) => {
-                self.caret = if self.all { self.len() } else { (self.caret + 1).min(self.len()) };
-                self.all = false;
+                let index = self.selection().map_or(self.caret + 1, |r| self.text[..r.end].chars().count());
+                self.place_caret(index);
             }
             Key::Named(NamedKey::Home) => {
-                self.caret = 0;
-                self.all = false;
+                self.place_caret(0);
             }
             Key::Named(NamedKey::End) => {
-                self.caret = self.len();
-                self.all = false;
+                self.place_caret(self.len());
             }
             Key::Named(NamedKey::Space) => self.insert(" "),
             Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("a") => self.select_all(),
@@ -431,6 +438,15 @@ impl Field {
         }
         true
     }
+}
+
+pub(crate) fn selection_range(text: &str, caret: usize, all: bool, anchor: Option<usize>) -> Option<std::ops::Range<usize>> {
+    if all {
+        return (!text.is_empty()).then_some(0..text.len());
+    }
+    let anchor = anchor?;
+    let at = |i| text.char_indices().nth(i).map_or(text.len(), |(byte, _)| byte);
+    (anchor != caret).then(|| at(anchor.min(caret))..at(anchor.max(caret)))
 }
 
 /// What a key did in the file dialog.
@@ -587,7 +603,7 @@ impl App {
         })
     }
 
-    fn top_file(&mut self) -> Option<&mut FileDlg> {
+    pub(crate) fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
             Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
@@ -676,7 +692,7 @@ impl App {
                 if let Some(reply) = self.form_click(h.clone()) {
                     self.answer(reply);
                 } else if let (crate::project_forms::FHit::Field(field), Some(index)) = (h, caret) {
-                    self.form_place_caret(field, index);
+                    self.form_select_text(field, index, None);
                 }
             }
             _ => {

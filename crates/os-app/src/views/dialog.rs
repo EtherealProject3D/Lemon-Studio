@@ -591,10 +591,12 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     }
     ui.c.push_clip(inner);
     let mut ink = t.text;
-    if focused && fl.all {
-        let w = ui.c.text_width(f, &fl.text);
-        ui.c.fill_rect(Rect::new(x - 1.0, y, w + 2.0, lh), if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE });
-        ink = if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) };
+    if focused {
+        let selection = if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE };
+        ui.paint_text_selection(f, x, y, lh, &fl.text, fl.selection(), selection);
+        if fl.all {
+            ink = if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) };
+        }
     }
     ui.c.text(f, x, y, ink, &fl.text);
     if focused {
