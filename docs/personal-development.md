@@ -89,3 +89,9 @@ Changed crates/os-app/src/{app,dialog,patterns,project_forms,project_info_ui,sav
 Baseline fcdaa0826b423454083f878ed68bb99d278e3b5f. Save dialogs, Browser Rename, rack instrument naming and Playlist inline renaming support selecting part of the text by dragging. A press inside Playlist rename now edits the text without dismissing the box. The user reports that the inherited zoom and pan already meet the LP-015 goal. LP-016 remains pending.
 
 Changed crates/os-app/src/{app,dialog,patterns,playlist,project_forms}.rs and crates/os-app/src/views/{dialog,patterns,playlist}.rs. Locked Windows build passed. Hands-on retesting is reserved for the user in a separate Classic profile.
+
+### LP-002 default workspace
+
+Baseline cf0225bf360bafb62ed44d9b2e8622973bf4d656. Right-click a named workspace in the Browser to set or clear the default. The Browser marks the selected layout. The stored default applies on desktop startup and when creating an empty or template-based project. Opening an existing project during the session does not apply the default. An absent or stale layout name uses the ordinary behavior.
+
+Changed crates/os-app/src/{app,browser,layout,templates}.rs and crates/os-app/src/views/browser.rs. The locked Windows build passed. Hands-on acceptance is reserved for the user in a separate Classic profile.

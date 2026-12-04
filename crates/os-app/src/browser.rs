@@ -162,6 +162,7 @@ impl App {
         self.invalidate();
         let s = &mut self.state;
         match c {
+            BCmd::DefaultWorkspace(index) => return crate::layout::set_default(s, index),
             BCmd::SaveWorkspace => crate::layout::prompt_name(s, self.mouse),
             BCmd::Find(dir) => return find(s, dir),
             BCmd::Toggle(k) => {
@@ -1148,6 +1149,7 @@ pub enum BCmd {
     /// Configure extra folders: File ▸ Browser extra search folders.
     Configure,
     SaveWorkspace,
+    DefaultWorkspace(usize),
     /// "Add to plugin database (flag as favorite)" of the plugin at this hosted key: its star toggled (spec §10).
     Star(usize),
 }
@@ -1248,7 +1250,13 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             let it = PItem::new("Load into selected channel", Cmd::Preset(crate::presets::PCmd::Load(key, p.into())));
             items.push(if s.session.hosted_rows.contains(&key) { it } else { it.off() });
         }
-        Item::Workspace(_) => items.push(r("Recall layout", RowCmd::Activate)),
+        Item::Workspace(index) => {
+            items.push(r("Recall layout", RowCmd::Activate));
+            if let Some(layout) = s.workspace_layouts.get(index) {
+                let label = if crate::layout::is_default(s, &layout.name) { "Clear default" } else { "Set as default workspace" };
+                items.push(PItem::new(label, Cmd::Browser(BCmd::DefaultWorkspace(index))));
+            }
+        }
         Item::Project(_) => items.push(r("Open project", RowCmd::OpenProject)),
         Item::SaveWorkspace => items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace))),
         Item::None if row.key == crate::layout::BROWSER_ROOT => {

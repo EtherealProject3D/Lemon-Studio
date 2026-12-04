@@ -1219,6 +1219,7 @@ pub struct State {
     pub browser_search_focus: bool,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).
     pub(crate) workspace_layouts: Vec<crate::layout::WorkspaceLayout>,
+    pub(crate) default_workspace: Option<String>,
     pub browser_opts: std::collections::HashSet<&'static str>,
     /// Navigation history of selected row keys and the position in it.
     pub browser_hist: Vec<String>,
@@ -1677,6 +1678,7 @@ impl App {
                 browser_search: String::new(),
                 browser_search_focus: false,
                 workspace_layouts: crate::layout::load_named(),
+                default_workspace: crate::layout::load_default(),
                 browser_opts: crate::browser::load_opts(),
                 browser_hist: Vec::new(),
                 browser_hist_pos: 0,
@@ -2479,6 +2481,7 @@ impl App {
         crate::playlist::load_view(s);
         s.session.dirty = true;
         s.message = Some("New project".into());
+        crate::layout::apply_default(s);
         self.mark_saved();
     }
 

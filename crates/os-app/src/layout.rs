@@ -97,6 +97,7 @@ pub fn restore(s: &mut State) {
             *placed = true;
         }
     }
+    apply_default(s);
 }
 
 /// Keeps where the windows inside the main window are, for the next start. The monitor, tapper and touch controller only
@@ -149,6 +150,7 @@ pub fn on_screens(m: MainWin, screens: &[[i32; 4]]) -> MainWin {
 }
 
 const NAMED_KEY: &str = "workspace_layouts_v1";
+const DEFAULT_KEY: &str = "workspace_layout_default";
 pub(crate) const BROWSER_ROOT: &str = "0:Workspace layouts";
 
 // The serialized stacking order uses these indices. Keep their order stable.
@@ -228,7 +230,6 @@ impl WorkspaceLayout {
         order.extend(s.z.iter().copied().filter(|&w| !is_managed(w)));
         s.z = order;
         s.no_focus = s.z.is_empty();
-        crate::win_clamp::keep_all(s);
     }
 }
 
@@ -274,9 +275,36 @@ pub(crate) fn save_named(s: &mut State, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn load_default() -> Option<String> {
+    get(DEFAULT_KEY)
+}
+
+pub(crate) fn is_default(s: &State, name: &str) -> bool {
+    s.default_workspace.as_deref() == Some(name)
+}
+
+pub(crate) fn set_default(s: &mut State, index: usize) -> Option<String> {
+    let layout = s.workspace_layouts.get(index)?;
+    let clearing = is_default(s, &layout.name);
+    let name = if clearing { "" } else { &layout.name };
+    if let Err(error) = crate::settings_file::store().write_checked(DEFAULT_KEY, name) {
+        return Some(format!("Could not save default workspace: {error}"));
+    }
+    s.default_workspace = (!clearing).then(|| name.to_owned());
+    Some(if clearing { "Default workspace cleared".into() } else { format!("Default workspace: {name}") })
+}
+
+pub(crate) fn apply_default(s: &mut State) {
+    if let Some(layout) = s.workspace_layouts.iter().find(|layout| is_default(s, &layout.name)).cloned() {
+        // The next paint fits the layout to the actual client area, including on startup.
+        layout.apply(s);
+    }
+}
+
 pub(crate) fn recall_named(s: &mut State, index: usize) -> Option<String> {
     let layout = s.workspace_layouts.get(index)?.clone();
     layout.apply(s);
+    crate::win_clamp::keep_all(s);
     Some(format!("Workspace layout: {}", layout.name))
 }
 

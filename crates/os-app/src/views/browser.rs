@@ -306,7 +306,8 @@ fn tree(s: &State) -> Vec<Row> {
         if open {
             out.push(Row { key: format!("{key}/:save"), depth: 1, label: "Save current layout...".into(), icon: Icon::Plus, cat: FILE, open: None, bright: true, item: Item::SaveWorkspace, path: None });
             for (i, layout) in s.workspace_layouts.iter().enumerate() {
-                out.push(Row { key: crate::layout::row_key(&layout.name), depth: 1, label: layout.name.clone(), icon: Icon::Page, cat: FILE, open: None, bright: false, item: Item::Workspace(i), path: None });
+                let label = if crate::layout::is_default(s, &layout.name) { format!("{} (Default)", layout.name) } else { layout.name.clone() };
+                out.push(Row { key: crate::layout::row_key(&layout.name), depth: 1, label, icon: Icon::Page, cat: FILE, open: None, bright: false, item: Item::Workspace(i), path: None });
             }
         }
     }

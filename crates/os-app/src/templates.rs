@@ -171,6 +171,7 @@ impl App {
         s.session.path = None;
         crate::project_info_ui::created(s);
         s.message = Some(format!("New project from the template {name}"));
+        crate::layout::apply_default(s);
         self.mark_saved();
         true
     }
