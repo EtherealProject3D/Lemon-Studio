@@ -2358,6 +2358,7 @@ impl App {
                     self.midi_export_chosen(p, piano);
                 }
             }
+            Then::MidiFont => self.midi_font_chosen(file),
         }
         self.invalidate();
     }
@@ -4725,7 +4726,7 @@ impl App {
             Some((r, channel)) => crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![Command::LoadSample { channel, path }]).map(|_| r),
             // A new channel named after the file; undone, it goes.
             None => {
-                let c = Command::AddChannel { name: stem.clone(), plugin: None, sample: Some(path), track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new() };
+                let c = Command::AddChannel { name: stem.clone(), plugin: None, sample: Some(path), track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
                 crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![c]).map(|r| {
                     let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
                     s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(0)
@@ -19984,7 +19985,16 @@ mod tests {
         let t1 = os_engine::sample::load(&dir.join("01 Track 1.wav")).expect("track file");
         assert!(loud(&t1), "the plugin channel's track is not silent");
         let _ = std::fs::remove_dir_all(&dir);
-        // Consolidate: the clip is muted, a new audio clip carries the sound.
+        // Consolidate: the clip is muted, a new audio clip carries the sound. The project's Rendered folder has a gap in
+        // its numbering (an earlier render was deleted): the new file takes the gap and neither earlier file changes.
+        let project = std::env::temp_dir().join(format!("os-consolidate-{}", std::process::id()));
+        let rendered = project.join("Rendered");
+        let _ = std::fs::remove_dir_all(&project);
+        std::fs::create_dir_all(&rendered).unwrap();
+        app.state.session.path = Some(project.join("Song.flp"));
+        let (first, third) = (rendered.join("Consolidated 1.wav"), rendered.join("Consolidated 3.wav"));
+        std::fs::write(&first, b"first render").unwrap();
+        std::fs::write(&third, b"third render").unwrap();
         app.state.playlist.sel = vec![0];
         pl::run(&mut app, pl::Cmd::Consolidate).unwrap();
         let m = finish_playlist_render(&mut app);
@@ -19994,9 +20004,12 @@ mod tests {
         assert!(clips[0].muted && !clips[1].muted, "source muted, render audible");
         assert_eq!(clips[1].length, 4 * ppq);
         let path = m.trim_start_matches("Consolidated to ").to_string();
+        assert_eq!(std::fs::read(&first).unwrap(), b"first render", "an earlier render was overwritten");
+        assert_eq!(std::fs::read(&third).unwrap(), b"third render", "an earlier render was overwritten");
+        assert_eq!(std::path::Path::new(&path), rendered.join("Consolidated 2.wav"));
         let r = os_engine::sample::load(std::path::Path::new(&path)).expect("render file");
         assert!(loud(&r), "the consolidated file is not silent");
-        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir_all(&project);
     }
 
     /// Tools menu (spec: ui/playlist.md §10): quick quantize moves clip starts onto the snap grid (one undo step);
