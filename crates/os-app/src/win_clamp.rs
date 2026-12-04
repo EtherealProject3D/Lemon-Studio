@@ -122,11 +122,97 @@ fn set_pos(s: &mut State, w: Win, pos: (f32, f32)) {
     }
 }
 
-/// Window `w` dragged by its title bar to top-left `want`: as far as `keep` lets it.
-pub fn drag_to(s: &mut State, w: Win, want: (f32, f32)) {
-    if let Some(r) = rect_of(s, w) {
-        set_pos(s, w, keep(want.0, want.1, r.w, s.work_rect()));
+/// Magnet distance in logical pixels.
+const SNAP_DISTANCE: f32 = 8.0;
+
+struct SnapTargets {
+    work: Rect,
+    peers: Vec<Rect>,
+}
+
+impl SnapTargets {
+    fn new(s: &State, moving: Win) -> Self {
+        let peers = s.z.iter().copied().rev()
+            .filter(|&w| w != moving && !s.is_detached(w) && !s.is_max(w))
+            .filter_map(|w| match w.slot() {
+                Some(_) => Some(s.win_rect(w)),
+                None => rect_of(s, w),
+            })
+            .collect();
+        Self { work: s.work_rect(), peers }
     }
+
+    /// Nearest alignment whose edges also meet or nearly meet along the other axis.
+    fn offset(&self, r: Rect, vertical: bool, edges: &[f32], valid: impl Fn(f32) -> bool) -> f32 {
+        let axes = |r: Rect| {
+            if vertical { ([r.y, r.bottom()], [r.x, r.right()]) }
+            else { ([r.x, r.right()], [r.y, r.bottom()]) }
+        };
+        let (_, span) = axes(r);
+        let mut best: Option<f32> = None;
+        for target in std::iter::once(&self.work).chain(&self.peers) {
+            let (lines, other) = axes(*target);
+            if other[0] - span[1] > SNAP_DISTANCE || span[0] - other[1] > SNAP_DISTANCE {
+                continue;
+            }
+            for &edge in edges {
+                for line in lines {
+                    let delta = line - edge;
+                    if delta.abs() <= SNAP_DISTANCE && best.is_none_or(|old| delta.abs() < old.abs()) && valid(delta) {
+                        best = Some(delta);
+                    }
+                }
+            }
+        }
+        best.unwrap_or(0.0)
+    }
+}
+
+/// Use the pointer-derived position each time so continuing the drag releases the snap.
+pub fn drag_to(s: &mut State, w: Win, want: (f32, f32), snap: bool) {
+    if let Some(mut r) = rect_of(s, w) {
+        if w.slot().is_some() {
+            r = s.win_rect(w);
+        }
+        (r.x, r.y) = want;
+        let work = s.work_rect();
+        if snap {
+            let targets = SnapTargets::new(s, w);
+            let dx = targets.offset(r, false, &[r.x, r.right()], |dx| {
+                keep(r.x + dx, r.y, r.w, work).0 == r.x + dx
+            });
+            let dy = targets.offset(r, true, &[r.y, r.bottom()], |dy| {
+                keep(r.x, r.y + dy, r.w, work).1 == r.y + dy
+            });
+            r.x += dx;
+            r.y += dy;
+        }
+        set_pos(s, w, keep(r.x, r.y, r.w, work));
+    }
+}
+
+/// Apply magnets only to the edges under the pointer, preserving the opposite edges.
+pub fn snap_resize(s: &State, w: Win, r: Rect, edges: u8) -> Rect {
+    use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
+
+    let targets = SnapTargets::new(s, w);
+    let (mw, mh) = w.min_size();
+    let mut snapped = r;
+    if edges & EDGE_L != 0 {
+        let dx = targets.offset(r, false, &[r.x], |d| r.w - d >= mw);
+        snapped.x += dx;
+        snapped.w -= dx;
+    } else if edges & EDGE_R != 0 {
+        snapped.w += targets.offset(r, false, &[r.right()], |d| r.w + d >= mw);
+    }
+    if edges & EDGE_T != 0 {
+        let dy = targets.offset(r, true, &[r.y], |d| r.h - d >= mh && r.y + d >= targets.work.y);
+        snapped.y += dy;
+        snapped.h -= dy;
+    } else if edges & EDGE_B != 0 {
+        snapped.h += targets.offset(r, true, &[r.bottom()], |d| r.h + d >= mh);
+    }
+    snapped
 }
 
 /// The windows placed by position (Channel rack, channel settings, Plugin performance monitor, Tempo tapper) keep their
@@ -389,7 +475,9 @@ mod tests {
                     assert!(h.as_ref().is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)), "{w:?} at ({x}, {y}): {h:?}");
                 }
                 let before = rect(&app, w);
+                app.alt = true; // Assert the exact displacement in free movement.
                 drag(&mut app, &mut c, w, strip, back);
+                app.alt = false;
                 let after = rect(&app, w);
                 assert_eq!((after.x - before.x, after.y - before.y), back, "{w:?} dragged back from {strip:?}");
             }

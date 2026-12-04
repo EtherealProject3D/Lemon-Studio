@@ -5878,7 +5878,7 @@ impl App {
                 Drag::Window { win, dx, dy } => {
                     let old = self.win_bounds(win);
                     // The window keeps its part in the workspace, whatever "Don't limit windows to screen" says.
-                    crate::win_clamp::drag_to(&mut self.state, win, (x - dx, y - dy));
+                    crate::win_clamp::drag_to(&mut self.state, win, (x - dx, y - dy), !self.alt);
                     let new = self.win_bounds(win);
                     self.damage_rect(old.union(&new));
                 }
@@ -5901,6 +5901,18 @@ impl App {
                     if edges & EDGE_B != 0 {
                         r.h = (r0.h + dy).max(mh);
                     }
+                    if !self.alt {
+                        let mut active_edges = edges;
+                        let raw_w = r0.w + if edges & EDGE_L != 0 { -dx } else { dx };
+                        let raw_h = r0.h + if edges & EDGE_T != 0 { -dy } else { dy };
+                        if r.w != raw_w {
+                            active_edges &= !(EDGE_L | EDGE_R);
+                        }
+                        if r.h != raw_h {
+                            active_edges &= !(EDGE_T | EDGE_B);
+                        }
+                        r = crate::win_clamp::snap_resize(&self.state, win, r, active_edges);
+                    }
                     // On whole px, as a dragged window's place (`win_clamp::set_pos`).
                     let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
                     if let Some(i) = win.slot() {
@@ -5914,6 +5926,15 @@ impl App {
                     let s = &mut self.state;
                     let w = if edges & views::rack::EDGE_RIGHT != 0 { s0.0 + x - m0.0 } else { s0.0 };
                     let h = if edges & views::rack::EDGE_BOTTOM != 0 { s0.1 + y - m0.1 } else { s0.1 };
+                    let (w, h) = if self.alt {
+                        (w, h)
+                    } else {
+                        let edges = (if edges & views::rack::EDGE_RIGHT != 0 { EDGE_R } else { 0 })
+                            | (if edges & views::rack::EDGE_BOTTOM != 0 { EDGE_B } else { 0 });
+                        let r = Rect::new(s.rack_pos.0, s.rack_pos.1, w, h);
+                        let r = crate::win_clamp::snap_resize(s, Win::ChannelRack, r, edges);
+                        (r.w, r.h)
+                    };
                     s.rack_size = views::rack::snap_size(s, w, h);
                     let new = views::rack::bounds(&self.state);
                     self.damage_rect(old.union(&new));
@@ -17064,6 +17085,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn window_move_resize_snaps_to_workspace_and_peers() {
+        let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+        let mut app = App::new(None);
+        app.state.wins.iter_mut().for_each(|w| w.maxed = false);
+        let playlist = Win::Playlist.slot().unwrap();
+        let mixer = Win::Mixer.slot().unwrap();
+        app.state.wins[playlist].rect = Rect::new(300.0, 180.0, 600.0, 450.0);
+        app.state.wins[mixer].rect = Rect::new(1010.0, 130.0, 620.0, 420.0);
+        app.state.z = vec![Win::Playlist, Win::Mixer];
+        frame(&mut app, &mut canvas, None);
+        let work = app.state.work_rect();
+        let bar = hit_rect(&app, &Action::WinDrag(Win::Mixer));
+        let (x, y) = (bar.cx(), bar.cy());
+        app.mouse_move(x, y);
+        app.mouse_down();
+
+        // Near the Playlist's right edge and workspace's top, both axes snap.
+        app.mouse_move(x - 105.0, y + work.y + 4.0 - 130.0);
+        assert_eq!(app.state.win_rect(Win::Mixer), Rect::new(900.0, work.y, 620.0, 420.0));
+        app.mouse_move(x - 92.0, y + work.y + 14.0 - 130.0);
+        assert_eq!(app.state.win_rect(Win::Mixer).x, 918.0);
+        app.alt = true;
+        app.mouse_move(x - 104.0, y + work.y + 4.0 - 130.0);
+        assert_eq!(app.state.win_rect(Win::Mixer).x, 906.0);
+        app.alt = false;
+        app.mouse_up();
+
+        // Resize the left edge against Playlist while keeping the right edge fixed.
+        frame(&mut app, &mut canvas, None);
+        let left = hit_rect(&app, &Action::WinResize(Win::Mixer, EDGE_L));
+        let right = app.state.win_rect(Win::Mixer).right();
+        app.mouse_move(left.cx(), left.cy());
+        app.mouse_down();
+        app.mouse_move(left.cx() - 2.0, left.cy());
+        let resized = app.state.win_rect(Win::Mixer);
+        assert_eq!((resized.x, resized.right()), (900.0, right));
+        app.mouse_up();
+
+        // A hidden peer cannot pull the window toward its old edges.
+        app.state.hide(Win::Playlist);
+        crate::win_clamp::drag_to(&mut app.state, Win::Mixer, (906.0, 140.0), true);
+        assert_eq!(app.state.win_rect(Win::Mixer).x, 906.0);
+    }
+
+
     fn window_move_resize_in(design: Design) {
         let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
@@ -17120,6 +17187,7 @@ mod tests {
         frame(&mut app, &mut b, None);
         assert_same(&a, &b, "after window move and resize");
 
+        app.alt = true; // Exercise free resizing for the exact dimensions below.
         // Top-left resize keeps the opposite corner fixed.
         frame(&mut app, &mut a, None);
         let tl = hit_rect(&app, &Action::WinResize(Win::Mixer, EDGE_L | EDGE_T));
@@ -17127,6 +17195,7 @@ mod tests {
         step(&mut app, &mut a, &|ap| ap.mouse_down());
         step(&mut app, &mut a, &|ap| { ap.mouse_move(tl.cx() - 60.0, tl.cy() - 40.0); });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
+        app.alt = false;
         let r4 = app.state.win_rect(Win::Mixer);
         assert_eq!((r4.right(), r4.bottom()), (r3.right(), r3.bottom()));
         assert_eq!((r4.w, r4.h), (r3.w + 60.0, r3.h + 40.0));

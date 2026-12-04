@@ -27,3 +27,11 @@ LP-010A uses source builds and isolated staging. The verified custom update chan
 - Windows build passed. All 82 decoder tests and 5 app Genesis tests passed with the local Angel Island Zone Act 1 fixture. All 16 MIDI import tests passed.
 - Classic, named Citrus in the current UI, rendered in the staging profile. The staged Windows app opened with a separate profile configured to list the shared library.
 - Manual playback, import/export, browser sample resolution and project save/reopen acceptance remain pending. Workspace CI and deployment remain pending.
+
+## LP-001 internal window snapping
+
+Baseline: LP-010A commit 6f878156 on the isolated personal checkout. Implementation and interaction coverage are in `crates/os-app/src/app.rs` and `crates/os-app/src/win_clamp.rs`.
+
+Moving an internal window or dragging an existing resize handle aligns nearby edges with the workspace or another visible internal window within eight logical pixels. Holding Alt bypasses the magnets. The Channel Rack keeps its existing row and step increments. Native window sizing uses its existing event handlers.
+
+Windows build passed. Application suite passed 1,044 tests with 26 ignored, including Genesis tests with the reference fixture. In the Classic desktop build, the Channel Rack snapped to the workspace and resizing the Mixer snapped its top edge against the rack while its bottom stayed in place. Vital appeared in the instrument picker and its editor opened. LP-010A hands-on Genesis playback, preset export and save/reopen are still pending. No permanent deployment was performed.
