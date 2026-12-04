@@ -148,10 +148,184 @@ pub fn on_screens(m: MainWin, screens: &[[i32; 4]]) -> MainWin {
     MainWin { pos: to, size, ..m }
 }
 
+const NAMED_KEY: &str = "workspace_layouts_v1";
+pub(crate) const BROWSER_ROOT: &str = "0:Workspace layouts";
+
+// The serialized stacking order uses these indices. Keep their order stable.
+const WORKSPACE_WINDOWS: [Win; 7] = [
+    Win::Playlist, Win::Mixer, Win::PianoRoll, Win::ChannelRack, Win::Perf, Win::Tapper, Win::Touch,
+];
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct SavedWindow {
+    frame: [f32; 4],
+    maximized: bool,
+    collapsed: bool,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct WorkspaceLayout {
+    pub name: String,
+    editors: [SavedWindow; 3],
+    rack_pos: (f32, f32),
+    rack_size: (f32, f32),
+    tools: [Option<(f32, f32)>; 3],
+    browser_width: f32,
+    order: Vec<usize>,
+}
+
+impl WorkspaceLayout {
+    fn capture(s: &State, name: String) -> Self {
+        Self {
+            name,
+            editors: s.wins.map(|w| SavedWindow {
+                frame: [w.rect.x, w.rect.y, w.rect.w, w.rect.h],
+                maximized: w.maxed,
+                collapsed: w.mini,
+            }),
+            rack_pos: s.rack_pos,
+            rack_size: s.rack_size,
+            tools: [
+                s.perf.placed.then_some(s.perf.pos),
+                s.tapper.placed.then_some(s.tapper.pos),
+                s.touch.placed.then_some(s.touch.pos),
+            ],
+            browser_width: views::browser_w(s),
+            order: s.z.iter().filter(|&&w| !s.is_detached(w))
+                .filter_map(|w| WORKSPACE_WINDOWS.iter().position(|item| item == w)).collect(),
+        }
+    }
+
+    fn apply(&self, s: &mut State) {
+        for ((win, _), frame) in WINS.into_iter().zip(&self.editors) {
+            if !s.is_detached(win) {
+                let [x, y, w, h] = frame.frame;
+                s.wins[win.slot().unwrap()] = WinState { rect: Rect::new(x, y, w, h), maxed: frame.maximized, mini: frame.collapsed };
+            }
+        }
+        if !s.is_detached(Win::ChannelRack) {
+            s.rack_pos = self.rack_pos;
+            s.rack_size = views::rack::snap_size(s, self.rack_size.0, self.rack_size.1);
+        }
+        for (saved, pos, placed) in [
+            (self.tools[0], &mut s.perf.pos, &mut s.perf.placed),
+            (self.tools[1], &mut s.tapper.pos, &mut s.tapper.placed),
+            (self.tools[2], &mut s.touch.pos, &mut s.touch.placed),
+        ] {
+            if let Some(saved) = saved {
+                *pos = saved;
+                *placed = true;
+            }
+        }
+        s.browser_w = self.browser_width;
+        let is_managed = |w| WORKSPACE_WINDOWS.contains(&w) && !s.is_detached(w);
+        let mut order = Vec::new();
+        for w in self.order.iter().filter_map(|&i| WORKSPACE_WINDOWS.get(i)).copied().filter(|&w| is_managed(w)) {
+            if !order.contains(&w) {
+                order.push(w);
+            }
+        }
+        order.extend(s.z.iter().copied().filter(|&w| !is_managed(w)));
+        s.z = order;
+        s.no_focus = s.z.is_empty();
+        crate::win_clamp::keep_all(s);
+    }
+}
+
+fn read_named() -> Result<Vec<WorkspaceLayout>, serde_json::Error> {
+    get(NAMED_KEY).map_or_else(|| Ok(Vec::new()), |value| serde_json::from_str(&value))
+}
+
+pub(crate) fn load_named() -> Vec<WorkspaceLayout> {
+    read_named().unwrap_or_default()
+}
+
+pub(crate) fn prompt_name(s: &mut State, mouse: (f32, f32)) {
+    use crate::patterns::{BOX_H, BOX_W, BoxTarget, open_name_box};
+    let at = (mouse.0.min(s.screen.0 - BOX_W).max(0.0), mouse.1.min(s.screen.1 - BOX_H).max(0.0));
+    open_name_box(s, BoxTarget::Workspace, at);
+}
+
+pub(crate) fn row_key(name: &str) -> String {
+    format!("{BROWSER_ROOT}/layout:{name}")
+}
+
+pub(crate) fn save_named(s: &mut State, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+        return Err("Enter a layout name of 1 to 64 characters".into());
+    }
+    let mut layouts = read_named().map_err(|_| "The saved workspace layouts could not be read".to_string())?;
+    let key = name.to_lowercase();
+    if layouts.iter().any(|layout| layout.name.to_lowercase() == key) {
+        return Err("A workspace layout already has that name".into());
+    }
+    layouts.push(WorkspaceLayout::capture(s, name.to_string()));
+    layouts.sort_by_key(|layout| layout.name.to_lowercase());
+    let value = serde_json::to_string(&layouts).map_err(|e| format!("Could not encode workspace layout: {e}"))?;
+    crate::settings_file::store().write_checked(NAMED_KEY, &value).map_err(|e| format!("Could not save workspace layout: {e}"))?;
+    s.workspace_layouts = layouts;
+    s.browser_tab = 0;
+    s.browser_search.clear();
+    s.browser_search_focus = false;
+    s.browser_open.insert(BROWSER_ROOT.into());
+    crate::browser::select(s, &row_key(name));
+    crate::browser::reveal(s);
+    Ok(())
+}
+
+pub(crate) fn recall_named(s: &mut State, index: usize) -> Option<String> {
+    let layout = s.workspace_layouts.get(index)?.clone();
+    layout.apply(s);
+    Some(format!("Workspace layout: {}", layout.name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::App;
+
+    #[test]
+    fn named_workspace_layout_saves_and_recalls_from_the_browser() {
+        use crate::app::Action;
+        use crate::patterns::Hit;
+        use crate::views::browser::{Item, rows};
+
+        let mut app = App::new(None);
+        app.state.screen = (1600.0, 1000.0);
+        app.state.browser_tab = 0;
+        app.state.browser_open.insert(BROWSER_ROOT.into());
+        app.state.z = vec![Win::Playlist, Win::Mixer, Win::ChannelRack];
+        let mixer = Win::Mixer.slot().unwrap();
+        let frame = Rect::new(320.0, 240.0, 850.0, 430.0);
+        app.state.wins[mixer] = WinState { rect: frame, maxed: false, mini: true };
+        app.state.browser_w = 310.0;
+        app.state.rack_pos = (450.0, 130.0);
+        let index = rows(&app.state).iter().position(|r| r.item == Item::SaveWorkspace).unwrap();
+        assert!(app.browser_act(&Action::BrowserRow(index)));
+        app.state.pat_ui.name_box.as_mut().unwrap().text = "Mix review".into();
+        app.act(Action::Pat(Hit::Accept));
+        assert_eq!(app.state.browser_sel.as_deref(), Some(row_key("Mix review").as_str()));
+        assert_eq!(save_named(&mut app.state, " mix REVIEW ").unwrap_err(), "A workspace layout already has that name");
+
+        let mut reopened = App::new(None);
+        reopened.state.screen = (1600.0, 1000.0);
+        reopened.state.browser_tab = 0;
+        reopened.state.browser_open.insert(BROWSER_ROOT.into());
+        reopened.state.z = vec![Win::PianoRoll];
+        let was_dirty = reopened.state.session.dirty;
+        let project_title = reopened.state.session.project.info.title.clone();
+        assert_eq!(reopened.state.workspace_layouts.len(), 1);
+        let i = rows(&reopened.state).iter().position(|r| r.label == "Mix review").unwrap();
+        assert!(reopened.browser_act(&Action::BrowserRow(i)));
+        assert_eq!(reopened.state.z, vec![Win::Playlist, Win::Mixer, Win::ChannelRack]);
+        assert_eq!((reopened.state.wins[mixer].rect, reopened.state.wins[mixer].mini), (frame, true));
+        assert_eq!(reopened.state.browser_w, 310.0);
+        assert_eq!(reopened.state.rack_pos, (450.0, 130.0));
+        assert_eq!(reopened.state.session.dirty, was_dirty);
+        assert_eq!(reopened.state.session.project.info.title, project_title);
+        assert!(reopened.drag.is_none(), "layouts cannot be dragged onto a project");
+    }
 
     /// Moved, resized, maximized and collapsed windows come back as they were at the next start; the monitor, tapper and
     /// touch controller open where they were left instead of centred.

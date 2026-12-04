@@ -1184,6 +1184,7 @@ pub struct State {
     pub browser_search: String,
     pub browser_search_focus: bool,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).
+    pub(crate) workspace_layouts: Vec<crate::layout::WorkspaceLayout>,
     pub browser_opts: std::collections::HashSet<&'static str>,
     /// Navigation history of selected row keys and the position in it.
     pub browser_hist: Vec<String>,
@@ -1639,6 +1640,7 @@ impl App {
                 browser_drag: None,
                 browser_search: String::new(),
                 browser_search_focus: false,
+                workspace_layouts: crate::layout::load_named(),
                 browser_opts: crate::browser::load_opts(),
                 browser_hist: Vec::new(),
                 browser_hist_pos: 0,
@@ -15441,7 +15443,7 @@ mod tests {
         // The all tab lists the roots with content, the preset store, the channel states and the user's projects, all
         // closed.
         let labels: Vec<String> = rows(&app.state).into_iter().map(|r| r.label).collect();
-        assert_eq!(labels, ["Current project", "Plugin library", "Plugin presets", "Channel presets", "My projects"]);
+        assert_eq!(labels, ["Current project", "Plugin library", "Plugin presets", "Channel presets", "My projects", "Workspace layouts"]);
         // Project tab: Current project opened with its patterns (default like the screenshot), History above them.
         let r0 = hit_rect(&app, &Action::BrowserTab(1));
         click(&mut app, &mut c, r0);
@@ -16537,7 +16539,7 @@ mod tests {
         assert_eq!(r[i + 1].label, "Kicks");
         assert_eq!(r[i + 2].label, "readme.txt");
         assert!(matches!(r[i + 2].item, Item::File(_)));
-        assert_eq!(r.len(), i + 3, "the dropped folder is the last root");
+        assert_eq!(r[i + 3].key, crate::layout::BROWSER_ROOT, "no extra rows under the dropped folder");
         // Open the subfolder: the sample shows without extension and drags as a sample.
         frame(&mut app, &mut c, None);
         let sub = hit_rect(&app, &Action::BrowserRow(i + 1));
@@ -16587,6 +16589,8 @@ mod tests {
         // Nothing selected: Up selects the last row.
         app.state.browser_sel = None;
         arrow(&mut app, NamedKey::ArrowUp);
+        assert_eq!(sel(&app), (i + 3, "Workspace layouts".to_string()));
+        arrow(&mut app, NamedKey::ArrowUp);
         assert_eq!(sel(&app), (i + 2, "readme.txt".to_string()));
         arrow(&mut app, NamedKey::ArrowUp);
         assert_eq!(sel(&app), (i + 1, "Kicks".to_string()));
@@ -16604,14 +16608,16 @@ mod tests {
         arrow(&mut app, NamedKey::ArrowDown);
         app.repeat = false;
         assert_eq!(sel(&app), (i + 4, "readme.txt".to_string()));
-        // The last row stays selected.
+        // The new workspace root is the last row; further Down stays there.
         arrow(&mut app, NamedKey::ArrowDown);
-        assert_eq!(sel(&app).0, i + 4);
+        arrow(&mut app, NamedKey::ArrowDown);
+        assert_eq!(sel(&app), (i + 5, "Workspace layouts".to_string()));
+        arrow(&mut app, NamedKey::ArrowUp);
         // Left on a file goes to its parent; on an open node it closes it.
         arrow(&mut app, NamedKey::ArrowLeft);
         assert_eq!(sel(&app).0, i);
         arrow(&mut app, NamedKey::ArrowLeft);
-        assert_eq!(rows(&app.state).len(), i + 1, "the root closed");
+        assert_eq!(rows(&app.state)[i].open, Some(false), "the root closed");
         assert_eq!(sel(&app).0, i);
         // Opened again, Kicks is still open.
         arrow(&mut app, NamedKey::ArrowRight);
@@ -16919,7 +16925,7 @@ mod tests {
         // Esc clears the search and leaves the box.
         app.key(&Key::Named(NamedKey::Escape), false, false);
         assert!(app.state.browser_search.is_empty() && !app.state.browser_search_focus);
-        assert_eq!(rows(&app.state).len(), 5);
+        assert_eq!(rows(&app.state).len(), 6);
         // Search box on top moves the list down.
         app.browser_cmd(crate::browser::BCmd::Toggle("top"));
         frame(&mut app, &mut c, None);

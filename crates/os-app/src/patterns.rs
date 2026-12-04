@@ -80,6 +80,7 @@ pub enum Hit {
 pub enum BoxTarget {
     Name(u16),
     Transpose(u16),
+    Workspace,
     /// The channel rack's boxes (spec: ui/channel-rack.md §13, §17, §21).
     Rack(crate::rack::RBox),
 }
@@ -151,7 +152,7 @@ pub fn renumber(s: &mut State, map: impl Fn(u16) -> Option<u16>) {
 pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
     let text = match target {
         BoxTarget::Name(n) => name_of(&s.session, n),
-        BoxTarget::Transpose(_) => String::new(),
+        BoxTarget::Transpose(_) | BoxTarget::Workspace => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
     s.pat_ui.name_box = Some(NameBox { target, text, fresh: true, at, suggestions: false, palette: false, created: false });
@@ -428,6 +429,15 @@ fn accept_now(s: &mut State) {
             }
         }
         BoxTarget::Rack(rb) => crate::rack::box_accept(s, rb, &b.text),
+        BoxTarget::Workspace => {
+            s.message = Some(match crate::layout::save_named(s, &b.text) {
+                Ok(()) => format!("Saved workspace layout: {}", b.text.trim()),
+                Err(error) => {
+                    s.pat_ui.name_box = Some(b);
+                    error
+                }
+            });
+        }
     }
 }
 

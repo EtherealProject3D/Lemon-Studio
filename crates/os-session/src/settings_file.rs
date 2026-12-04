@@ -97,8 +97,19 @@ impl SettingsStore {
         let mut s = self.store.lock().unwrap_or_else(|e| e.into_inner());
         if s.get(key) != Some(value.as_str()) {
             s.set(key, &value);
-            self.keep(&s);
+            let _ = self.keep(&s);
         }
+    }
+
+    /// Persist a setting before publishing it to readers, reporting any write failure.
+    pub fn write_checked(&self, key: &str, value: &str) -> std::io::Result<()> {
+        let value = value.replace(['\r', '\n'], " ");
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = store.clone();
+        next.set(key, &value);
+        self.keep(&next)?;
+        *store = next;
+        Ok(())
     }
 
     /// Sets each key to its value as `write` does, keeping the file once. A key without a line stays without one when
@@ -114,7 +125,7 @@ impl SettingsStore {
             }
         }
         if changed {
-            self.keep(&s);
+            let _ = self.keep(&s);
         }
     }
 
@@ -139,17 +150,20 @@ impl SettingsStore {
 
     /// Writes a whole new file beside the old one and then puts it in its place, so a crash part-way leaves the old
     /// file.
-    fn keep(&self, s: &Store) {
-        let Some(file) = &self.file else { return };
+    fn keep(&self, s: &Store) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
         if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            std::fs::create_dir_all(dir)?;
         }
         let tmp = file.with_extension("txt.tmp");
-        if std::fs::write(&tmp, s.text()).is_ok() && std::fs::rename(&tmp, file).is_err() {
+        let result = std::fs::write(&tmp, s.text()).and_then(|()| std::fs::rename(&tmp, file));
+        if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
+        result
     }
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -181,6 +195,16 @@ mod tests {
         assert_eq!(st.get("clock_mode").as_deref(), Some("two lines"));
         st.write("clock_mode", "");
         assert_eq!(st.get("clock_mode"), None);
+    }
+
+    #[test]
+    fn checked_write_does_not_publish_a_failed_save() {
+        let path = std::env::temp_dir().join(format!("lemon-checked-settings-{}", std::process::id()));
+        std::fs::write(&path, "a file cannot contain settings.txt").unwrap();
+        let store = SettingsStore::at(&path);
+        assert!(store.write_checked("workspace", "Mix review").is_err());
+        assert_eq!(store.get("workspace"), None);
+        std::fs::remove_file(path).unwrap();
     }
 
     /// A store at a folder reads its file when made and writes it whole on a change; a second store at the same folder

@@ -41,3 +41,11 @@ Windows build passed. Application suite passed 1,044 tests with 26 ignored, incl
 Follow-up to 22efbf74628ae2f926a619f8e756f5ccf71bf347. Window moves and built-in resize handles stop at the workspace edges, even with Alt held. If a minimum-size window or fixed-size plugin editor is too large, it is pinned at the top or left of the workspace on the oversized axis. The same position constraint applies to docked Windows plugin editors. Detached windows retain their existing desktop behavior.
 
 Changed `crates/os-app/src/app.rs`, `crates/os-app/src/win_clamp.rs`, and `crates/lemonstudio/src/frames/win32.rs`. Windows build and isolated Classic startup passed. The app suite passed 1,043 tests with 26 ignored, including movement, resize, workspace shrink and the Genesis fixture. The Windows plugin-frame change was build-checked; plugin editor dragging was not manually retested.
+
+## LP-002 named workspace layouts
+
+Baseline: 5658892b9179c51cc262f9adc8fd9d59f0f552cf. In Browser → All → Workspace layouts, choose Save current layout, enter a unique name, then click a saved layout to recall it. Layouts keep the Playlist, Mixer and Piano Roll geometry and maximize/collapse state, the Channel Rack, supported tool positions, window visibility and stacking order, and Browser width. Layouts live in the user settings and are available across projects. Detached desktop windows and hosted plugin editors are outside the snapshot.
+
+Changes are in `crates/os-app/src/{app,browser,layout,patterns}.rs`, `crates/os-app/src/views/{browser,patterns}.rs`, and `crates/os-session/src/settings_file.rs`. Duplicate names are rejected case-insensitively. A failed save leaves the previous saved layouts in place.
+
+Windows build passed. The app suite passed 1,044 tests with 26 ignored, including the Genesis fixture and the Browser save/recall regression. Four settings tests passed. In the isolated Classic build, a named layout saved to disk, restored the hidden Channel Rack on recall, and remained listed after restart. Permanent deployment and the broader LP-010A manual checks remain pending.

@@ -103,6 +103,8 @@ pub fn section_key(name: &str) -> Option<String> {
 /// What a row stands for; everything but `None`, `File` and `History` can be dragged (spec §3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
+    SaveWorkspace,
+    Workspace(usize),
     None,
     /// 1-based pattern number.
     Pattern(u16),
@@ -290,6 +292,18 @@ fn tree(s: &State) -> Vec<Row> {
                 if let Some(dir) = crate::save_form::default_root().filter(|d| d.is_dir()) {
                     disk_rows(s, &dir, &key, 1, &mut out);
                 }
+            }
+        }
+    }
+    if tab == 0 {
+        let key = crate::layout::BROWSER_ROOT;
+        let open = is_open(s, key);
+        let icon = if open { Icon::FolderOpen } else { Icon::Folder };
+        out.push(Row { key: key.into(), depth: 0, label: "Workspace layouts".into(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: None });
+        if open {
+            out.push(Row { key: format!("{key}/:save"), depth: 1, label: "Save current layout...".into(), icon: Icon::Plus, cat: FILE, open: None, bright: true, item: Item::SaveWorkspace, path: None });
+            for (i, layout) in s.workspace_layouts.iter().enumerate() {
+                out.push(Row { key: crate::layout::row_key(&layout.name), depth: 1, label: layout.name.clone(), icon: Icon::Page, cat: FILE, open: None, bright: false, item: Item::Workspace(i), path: None });
             }
         }
     }

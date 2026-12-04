@@ -99,6 +99,8 @@ impl App {
                         s.rack.select_only(c);
                     }
                     Item::History(e) => s.message = crate::history_ui::go_to(s, e),
+                    Item::SaveWorkspace => crate::layout::prompt_name(s, self.mouse),
+                    Item::Workspace(index) => s.message = crate::layout::recall_named(s, index),
                     _ => {}
                 }
                 if let Item::Sample(path) = &row.item {
@@ -106,7 +108,7 @@ impl App {
                 }
                 let s = &mut self.state;
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
-                if !matches!(row.item, Item::None | Item::File(_) | Item::History(_)) {
+                if !matches!(row.item, Item::None | Item::File(_) | Item::History(_) | Item::SaveWorkspace | Item::Workspace(_)) {
                     self.drag = Some(Drag::Browser { item: row.item, label: row.label, m0: self.mouse, started: false });
                 }
             }
@@ -157,6 +159,7 @@ impl App {
         self.invalidate();
         let s = &mut self.state;
         match c {
+            BCmd::SaveWorkspace => crate::layout::prompt_name(s, self.mouse),
             BCmd::Find(dir) => return find(s, dir),
             BCmd::Toggle(k) => {
                 if !s.browser_opts.remove(k) {
@@ -588,7 +591,7 @@ impl App {
                 Win::Mixer => slot(),
                 _ => grid.or(rack),
             },
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) => None,
+            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::SaveWorkspace | Item::Workspace(_) => None,
         }?;
         Some((win, r))
     }
@@ -734,7 +737,7 @@ impl App {
                     self.state.message = Some(m);
                 }
             }
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) => {}
+            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::SaveWorkspace | Item::Workspace(_) => {}
         }
     }
 
@@ -801,6 +804,7 @@ impl App {
                     s.rack.select_only(c);
                 }
                 Item::History(e) => return crate::history_ui::go_to(s, e),
+                Item::Workspace(index) => return crate::layout::recall_named(s, index),
                 _ => {}
             },
             RowCmd::Pattern(pc) => {
@@ -1053,6 +1057,7 @@ pub enum BCmd {
     Jump(Jump),
     /// Configure extra folders: File ▸ Browser extra search folders.
     Configure,
+    SaveWorkspace,
     /// "Add to plugin database (flag as favorite)" of the plugin at this hosted key: its star toggled (spec §10).
     Star(usize),
 }
@@ -1151,6 +1156,11 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             let it = PItem::new("Load into selected channel", Cmd::Preset(crate::presets::PCmd::Load(key, p.into())));
             items.push(if s.session.hosted_rows.contains(&key) { it } else { it.off() });
         }
+        Item::Workspace(_) => items.push(r("Recall layout", RowCmd::Activate)),
+        Item::SaveWorkspace => items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace))),
+        Item::None if row.key == crate::layout::BROWSER_ROOT => {
+            items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace)));
+        }
         Item::None | Item::File(_) | Item::Param(..) | Item::Container => {}
     }
     if let Some(path) = &row.path {
@@ -1215,6 +1225,7 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         PItem::head("Content"),
         b("Configure extra folders", BCmd::Configure),
         b("Rescan plugins (fast)", BCmd::Rescan),
+        b("Save current workspace layout...", BCmd::SaveWorkspace),
     ]
 }
 
