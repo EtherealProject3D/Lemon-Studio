@@ -20,3 +20,10 @@ Inspect the active Genesis checkout and read fork and upstream heads. Use an iso
 
 LP-010A uses source builds and isolated staging. The verified custom update channel is LP-010B.
 
+
+## Validation on 2026-12-03
+
+- The first merge compiled neither Genesis importer nor its shared MIDI caller because upstream added MIDI bank/program fields and per-channel plugin state. Commit 86cdfa7e8c814d0187123d10e6942028f9f5b762 fixes this in `crates/os-app/src/genesis_import.rs` and `crates/os-app/src/midi_file.rs`, using default MIDI metadata and no imported plugin state for Genesis.
+- Windows build passed. All 82 decoder tests and 5 app Genesis tests passed with the local Angel Island Zone Act 1 fixture. All 16 MIDI import tests passed.
+- Classic, named Citrus in the current UI, rendered in the staging profile. The staged Windows app opened with a separate profile configured to list the shared library.
+- Manual playback, import/export, browser sample resolution and project save/reopen acceptance remain pending. Workspace CI and deployment remain pending.
