@@ -196,7 +196,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // Each part is skipped by a repaint that misses it (`Ui::part`).
     if s.show_browser {
         let r = Rect::new(0.0, top, browser_w(s), h - top);
-        ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
+        ui.part(Seg::Browser, r, |ui| {
+            browser::paint(ui, s, r);
+            browser::paint_drop_glows(ui, s, Win::Browser);
+        });
     }
     let _ = work;
     for (i, &win) in s.z.iter().enumerate() {

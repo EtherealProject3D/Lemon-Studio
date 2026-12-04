@@ -93,6 +93,7 @@ pub struct NameBox {
     pub text: String,
     /// The text is selected: the first typed character replaces it.
     pub fresh: bool,
+    pub caret: Option<usize>,
     /// Top-left on screen.
     pub at: (f32, f32),
     pub suggestions: bool,
@@ -157,7 +158,7 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
         BoxTarget::Transpose(_) | BoxTarget::Workspace | BoxTarget::BrowserFile => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
-    s.pat_ui.name_box = Some(NameBox { target, browser_file: None, text, fresh: true, at, suggestions: false, palette: false, created: false });
+    s.pat_ui.name_box = Some(NameBox { target, browser_file: None, text, fresh: true, caret: None, at, suggestions: false, palette: false, created: false });
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -526,27 +527,22 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool) -> bool {
         return true;
     }
     let Some(b) = s.pat_ui.name_box.as_mut() else { return false };
-    let typed = |b: &mut NameBox, t: &str| {
-        if b.fresh {
-            b.text.clear();
-            b.fresh = false;
-        }
-        b.text.push_str(t);
-    };
     match key {
         Key::Named(NamedKey::Enter) => accept(s),
         Key::Named(NamedKey::Escape) => s.pat_ui.name_box = None,
-        Key::Named(NamedKey::Backspace) => {
-            if b.fresh {
-                b.text.clear();
-                b.fresh = false;
-            } else {
-                b.text.pop();
+        _ => {
+            let len = b.text.chars().count();
+            let mut field = crate::dialog::Field {
+                text: std::mem::take(&mut b.text),
+                caret: b.caret.unwrap_or(len).min(len),
+                all: b.fresh && len != 0,
+            };
+            if field.key(key, ctrl, false) {
+                b.caret = Some(field.caret);
+                b.fresh = field.all;
             }
+            b.text = field.text;
         }
-        Key::Named(NamedKey::Space) => typed(b, " "),
-        Key::Character(c) if !ctrl => typed(b, c),
-        _ => {}
     }
     true
 }

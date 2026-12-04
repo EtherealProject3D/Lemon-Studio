@@ -92,15 +92,21 @@ pub fn paint(ui: &mut Ui, s: &State) {
         } else {
             ui.c.fill_rect(field, t.tempo_box);
         }
-        let tw = ui.c.text_width(font, &b.text);
+        let before = b.caret.and_then(|i| b.text.char_indices().nth(i).map(|(byte, _)| &b.text[..byte]))
+            .unwrap_or(&b.text);
+        let inner = Rect::new(field.x + 3.0, field.y + 2.0, field.w - 6.0, field.h - 4.0);
+        let caret_width = ui.c.text_width(font, before);
+        let x = inner.x + 1.0 - (caret_width - (inner.w - 3.0)).max(0.0);
+        ui.c.push_clip(inner);
+        let mut ink = t.text;
         if b.fresh && !b.text.is_empty() {
-            ui.c.fill_rect(Rect::new(field.x + 3.0, field.y + 3.0, tw + 2.0, 16.0), Color::rgb(0x3d6a8a));
+            let tw = ui.c.text_width(font, &b.text);
+            ui.c.fill_rect(Rect::new(x - 1.0, field.y + 3.0, tw + 2.0, 16.0), Color::rgb(0x3d6a8a));
+            ink = Color::rgb(0xffffff);
         }
-        ui.c.text_clip(font, field.x + 4.0, field.y + 3.0, field.w - 6.0, t.glyph, &b.text);
-        if !b.fresh {
-            let cx = (field.x + 5.0 + tw).min(field.right() - 2.0);
-            ui.c.fill_rect(Rect::new(cx, field.y + 3.0, 1.0, 16.0), t.glyph);
-        }
+        ui.c.text(font, x, field.y + 3.0, ink, &b.text);
+        ui.c.fill_rect(Rect::new((x + caret_width).round(), field.y + 3.0, 2.0, 16.0), ink);
+        ui.c.pop_clip();
         let row = r.y + 29.0;
         let mut x = r.x + 4.0;
         if named {

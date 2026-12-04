@@ -170,7 +170,10 @@ impl App {
             Command::Copy | Command::Move => {
                 let copy = command == Command::Copy;
                 let title = if copy { "Copy to folder" } else { "Move to folder" };
-                let start = path.parent().map(Path::to_path_buf);
+                let target = real_key(&path);
+                let root = self.state.browser_folders.iter().filter(|p| target.starts_with(real_key(p)))
+                    .max_by_key(|p| p.components().count());
+                let start = root.map(PathBuf::as_path).or_else(|| path.parent()).map(Path::to_path_buf);
                 let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Folder, title, "browser transfer", Then::BrowserTransfer { source: path, copy });
                 self.file_dialog(dlg.start(start.as_deref()));
             }

@@ -69,3 +69,11 @@ Baseline: df3f51a9063447de00f36cd1680ad4748d7c1e5a, accepted by the user. Verifi
 Right-click disk entries in the Browser to create folders, rename items on disk, copy or move to a chosen folder, or send an item to the Recycle Bin. Existing destination items are preserved. Copies publish once complete. A cross-drive move completes the copy before recycling the original and reports if the original could not be recycled. Browser locations, the open project and its data folder, and known open-project sample and stock instrument references are protected against rename, move and recycling. Path checks do not inspect closed projects or third-party plugin internals. File-management actions are exposed on Windows.
 
 Changed `Cargo.lock`, `crates/os-app/Cargo.toml`, `crates/os-app/src/{app,browser,browser_files,dialog,lib,patterns,project_files_ui}.rs`, and `crates/os-app/src/views/patterns.rs`. The locked Windows build compiled. Functional testing is reserved for the user. The separate Classic profile includes disposable files under LP-005 Test Files, including a WAV to use for reference protection. The permanent installation and original library files were left untouched.
+
+### LP-005 retest fixes
+
+Baseline: 7057fd8f663b1027eca8f1f692ab2d8d238188d2. Users can drag a disk file or folder onto another Browser folder, including one that is collapsed. Dropping uses the same no-overwrite move and open-project reference checks as the context menu. Project drops into the main workspace still open projects.
+
+Copy/Move to folder starts at the most specific configured Browser location containing the source. Folder navigation clears the old child name so the folder just opened can be selected directly. Naming and File → Save fields show a caret even when empty or when the initial name is selected. The naming prompt now uses the shared text editing keys.
+
+Changed `crates/os-app/src/{browser,browser_files,filedlg,patterns}.rs` and `crates/os-app/src/views/{browser,dialog,mod,patterns}.rs`. The locked Windows build compiled. Hands-on retesting is reserved for the user. The updated Classic profile has fresh Source and Destination folders, and the prior test files and permanent installation remain untouched.

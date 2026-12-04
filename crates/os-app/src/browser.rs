@@ -87,7 +87,8 @@ impl App {
             Action::BrowserRow(i) => {
                 let Some(row) = view::rows(s).into_iter().nth(i) else { return true };
                 select(s, &row.key);
-                if row.open.is_some() && !s.browser_open.remove(&row.key) {
+                let movable_folder = matches!(row.item, Item::DiskFolder(_)) && disk_move_source(&row.item).is_some();
+                if row.open.is_some() && !movable_folder && !s.browser_open.remove(&row.key) {
                     s.browser_open.insert(row.key.clone());
                 }
                 match row.item {
@@ -108,7 +109,9 @@ impl App {
                 }
                 let s = &mut self.state;
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
-                if !matches!(row.item, Item::None | Item::File(_) | Item::History(_) | Item::SaveWorkspace | Item::Workspace(_)) {
+                if disk_move_source(&row.item).is_some()
+                    || !matches!(row.item, Item::None | Item::File(_) | Item::DiskFolder(_) | Item::History(_) | Item::SaveWorkspace | Item::Workspace(_))
+                {
                     self.drag = Some(Drag::Browser { item: row.item, label: row.label, m0: self.mouse, started: false });
                 }
             }
@@ -532,7 +535,8 @@ impl App {
         if !started && (x - m0.0).hypot(y - m0.1) < DRAG_START {
             return;
         }
-        let target = self.drop_target(&item);
+        let folder = self.folder_drop_target(&item);
+        let target = folder.as_ref().map(|(_, r)| (Win::Browser, *r)).or_else(|| self.drop_target(&item));
         if target != self.state.drop_on {
             for (w, r) in [self.state.drop_on, target].into_iter().flatten() {
                 if self.state.is_detached(w) {
@@ -550,7 +554,13 @@ impl App {
         if let Some((_, ox, oy)) = self.state.browser_drag {
             self.damage_rect(view::ghost_rect(ox, oy));
         }
-        let label = if opens_project { format!("Open {label}") } else { label };
+        let label = if folder.is_some() {
+            format!("Move {label}")
+        } else if opens_project {
+            format!("Open {label}")
+        } else {
+            label
+        };
         self.state.browser_drag = Some((label, x, y));
         self.damage_rect(view::ghost_rect(x, y));
     }
@@ -594,7 +604,7 @@ impl App {
                 Win::Mixer => slot(),
                 _ => grid.or(rack),
             },
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => None,
+            Item::None | Item::File(_) | Item::DiskFolder(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => None,
         }?;
         Some((win, r))
     }
@@ -616,6 +626,22 @@ impl App {
         self.mark_detached(on);
         self.invalidate();
         true
+    }
+
+    /// A folder row in the Browser is a move target, including when it is collapsed.
+    fn folder_drop_target(&self, item: &Item) -> Option<(std::path::PathBuf, Rect)> {
+        let source = disk_move_source(item)?;
+        if self.state.surface.is_some() || self.modal_open() {
+            return None;
+        }
+        let hit = self.top_hit(self.mouse.0, self.mouse.1)?;
+        let Action::BrowserRow(i) = hit.action else { return None };
+        let row = view::rows(&self.state).into_iter().nth(i)?;
+        let path = row.path?;
+        if row.open.is_none() || source == path || source.parent() == Some(path.as_path()) {
+            return None;
+        }
+        Some((path, hit.rect))
     }
 
     fn project_drop_in_workspace(&self) -> bool {
@@ -643,6 +669,23 @@ impl App {
         self.state.drop_on = None;
         self.invalidate();
         if !started {
+            if let Item::DiskFolder(path) = item {
+                let s = &mut self.state;
+                if let Some(row) = view::rows(s).into_iter().find(|r| {
+                    s.browser_sel.as_ref() == Some(&r.key) && r.path.as_deref() == Some(path.as_path())
+                }) {
+                    if !s.browser_open.remove(&row.key) {
+                        s.browser_open.insert(row.key);
+                    }
+                    s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
+                }
+            }
+            return;
+        }
+        if let Some((directory, _)) = self.folder_drop_target(&item) {
+            if let Some(source) = disk_move_source(&item) {
+                self.browser_transfer(source, &directory, false);
+            }
             return;
         }
         if let Item::Project(path) = item {
@@ -766,7 +809,7 @@ impl App {
                     self.state.message = Some(m);
                 }
             }
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => {}
+            Item::None | Item::File(_) | Item::DiskFolder(_) | Item::History(_) | Item::Preset(_) | Item::Project(_) | Item::SaveWorkspace | Item::Workspace(_) => {}
         }
     }
 
@@ -870,6 +913,19 @@ impl App {
         }
         None
     }
+}
+
+fn disk_move_source(item: &Item) -> Option<&std::path::Path> {
+    use std::path::Path;
+    if !cfg!(windows) {
+        return None;
+    }
+    let path = match item {
+        Item::DiskFolder(path) | Item::Project(path) => path.as_path(),
+        Item::Sample(path) | Item::File(path) | Item::Preset(path) => Path::new(path),
+        _ => return None,
+    };
+    (path.is_absolute() && !crate::presets::is_factory(path)).then_some(path)
 }
 
 /// A dropped folder root out of the browser (spec §6, §8), with its Browser name and its open nodes.
@@ -1198,7 +1254,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         Item::None if row.key == crate::layout::BROWSER_ROOT => {
             items.push(PItem::new("Save current layout...", Cmd::Browser(BCmd::SaveWorkspace)));
         }
-        Item::None | Item::File(_) | Item::Param(..) | Item::Container => {}
+        Item::None | Item::File(_) | Item::DiskFolder(_) | Item::Param(..) | Item::Container => {}
     }
     if let Some(path) = &row.path {
         sep(&mut items);

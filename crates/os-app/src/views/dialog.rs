@@ -593,8 +593,8 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
         ink = if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) };
     }
     ui.c.text(f, x, y, ink, &fl.text);
-    if focused && !fl.all {
-        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.glyph);
+    if focused {
+        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 2.0, lh), ink);
     }
     ui.c.pop_clip();
 }

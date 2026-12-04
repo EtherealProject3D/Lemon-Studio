@@ -235,6 +235,11 @@ impl FileDlg {
     fn show(&mut self, dir: PathBuf) {
         self.dir = dir;
         self.path.set(&self.dir.display().to_string());
+        if self.mode == Mode::Folder {
+            // A previously selected child is relative to the previous directory.
+            self.name.set("");
+            self.list_focus = false;
+        }
         self.status = None;
         self.list();
     }

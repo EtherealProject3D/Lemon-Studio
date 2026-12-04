@@ -120,6 +120,7 @@ pub enum Item {
     File(String),
     /// A disk project to open as a session.
     Project(PathBuf),
+    DiskFolder(PathBuf),
     /// A parameter of a hosted plugin: hosted key, parameter index (spec: plugins/plugin-parameters.md §6).
     Param(usize, usize),
     /// An entry of the undo history, 0 = "Last reset" (`History::entries`): a click goes back or forward to it; not
@@ -420,7 +421,7 @@ fn disk_rows(s: &State, dir: &Path, key: &str, depth: u8, out: &mut Vec<Row>) {
         if e.dir {
             let open = s.browser_open.contains(&k) || search_opens(s, &e.path, &e.name);
             let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-            out.push(Row { key: k.clone(), depth, label: e.name.clone(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: Some(e.path.clone()) });
+            out.push(Row { key: k.clone(), depth, label: e.name.clone(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::DiskFolder(e.path.clone()), path: Some(e.path.clone()) });
             if open {
                 disk_rows(s, &e.path, &k, depth.saturating_add(1), out);
             }
