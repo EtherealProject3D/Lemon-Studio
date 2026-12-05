@@ -81,7 +81,7 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
-            ch.plugin_state = Some(st);
+            ch.plugin_state = Some(st.into());
         }
     }
 }
@@ -239,8 +239,8 @@ mod tests {
             for ch in p.channels.iter().filter(|c| is_slicer(c)) {
                 let fl = ch.plugin_state.clone().unwrap_or_default();
                 let st = State::parse(&fl).unwrap_or_else(|| panic!("{f}: {:?} does not parse", ch.name));
-                assert_eq!(st.to_bytes(), fl, "{f}: {:?}", ch.name);
-                assert_eq!(lemon_slicer::params::fl_from_plugin_state(&plugin_state(&crate::settings_file::SettingsStore::memory(), &fl)), Some(fl.clone()));
+                assert_eq!(st.to_bytes().as_slice(), fl.as_slice(), "{f}: {:?}", ch.name);
+                assert_eq!(lemon_slicer::params::fl_from_plugin_state(&plugin_state(&crate::settings_file::SettingsStore::memory(), &fl)).as_deref(), Some(fl.as_slice()));
                 let sample = crate::plugins::resolve_sample(&crate::settings_file::SettingsStore::memory(), &st.path());
                 eprintln!("{f}: {:?} ({}), {} slices, {:.3} beats at {:.3} BPM, {sample} found: {}", ch.name, ch.plugin.as_deref().unwrap_or(""), st.slices.len(), st.beats(), st.bpm(), std::path::Path::new(&sample).exists());
                 seen += 1;

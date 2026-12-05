@@ -77,7 +77,7 @@ mod tests {
         let saved = os_flp::project::load(&file).unwrap();
         let ch = &saved.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
-        assert_eq!(ch.plugin_state.as_deref(), Some(fl.as_slice()));
+        assert_eq!(ch.plugin_state.as_deref().map(Vec::as_slice), Some(fl.as_slice()));
         assert_eq!(field(ch.plugin_state.as_ref().unwrap(), op::osc(1) + op::COARSE + 1), 7);
 
         // Reopened: hosted again from the file's state.
@@ -107,7 +107,7 @@ mod tests {
         set_field(&mut old, 0, 12);
         set_field(&mut old, op::osc(0) + op::COARSE + 1, 5);
         let ch = &mut a.state.session.project.get_mut().channels[row];
-        ch.plugin_state = Some(old.clone());
+        ch.plugin_state = Some(old.clone().into());
         ch.envelopes[os_model::Envelope::PITCH].enabled = true;
         ch.envelopes[os_model::Envelope::PITCH].amount = 1200;
         (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type) = (64, 32, 3);
@@ -150,7 +150,7 @@ mod tests {
         set_field(&mut fl, op::MIX2 + 1, 0); // osc 2 and 3 silent
         set_field(&mut fl, op::MIX3 + 1, 0);
         let ch = &mut a.state.session.project.get_mut().channels[row];
-        (ch.plugin_state, ch.sample_path) = (Some(fl.clone()), Some(square.clone()));
+        (ch.plugin_state, ch.sample_path) = (Some(fl.clone().into()), Some(square.clone()));
         a.sync_osc3();
         assert!(a.state.session.hosted_rows.contains(&row), "{:?}", a.state.message);
         // The plugin opens the file itself: placeholders resolved.
@@ -184,7 +184,7 @@ mod tests {
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let ch = &saved.channels[row];
         assert_eq!((ch.plugin.as_deref(), ch.sample_path.as_deref()), (Some(FILE_NAME), Some(saw.as_str())));
-        assert_eq!(ch.plugin_state.as_ref().map(Vec::len), Some(op::STATE_LEN));
+        assert_eq!(ch.plugin_state.as_deref().map(Vec::len), Some(op::STATE_LEN));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(path.clone());
@@ -284,7 +284,7 @@ mod tests {
                     older += 1;
                 } else {
                     assert_eq!(st.len(), op::STATE_LEN, "{path}: channel {r}");
-                    assert_eq!(hosted, st, "{path}: channel {r}");
+                    assert_eq!(hosted.as_slice(), st.as_slice(), "{path}: channel {r}");
                 }
                 channels += 1;
             }

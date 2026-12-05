@@ -49,7 +49,7 @@ pub fn retime_in(s: &mut crate::session::Session, from: u16, to: u16) {
 pub fn add_plugin_channel_in(s: &mut crate::session::Session, plugin: &str, name: String, state: Vec<u8>) -> usize {
     let p = s.project.get_mut();
     let row = add_plugin_channel(p, plugin);
-    (p.channels[row].name, p.channels[row].plugin_state) = (Some(name), Some(state));
+    (p.channels[row].name, p.channels[row].plugin_state) = (Some(name), Some(state.into()));
     s.dirty = true;
     row
 }

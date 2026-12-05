@@ -39,7 +39,7 @@ pub fn channel_outputs(ch: &os_model::Channel) -> Vec<usize> {
     if ch.kind != os_model::ChannelKind::Plugin || ch.plugin.as_deref() != Some(WRAPPER) {
         return Vec::new();
     }
-    let ports = ch.plugin_state.as_deref().map(wrapper::output_ports).unwrap_or_default();
+    let ports = ch.plugin_state.as_deref().map(Vec::as_slice).map(wrapper::output_ports).unwrap_or_default();
     let mut out: Vec<usize> = ports.iter().skip(1).map(|&p| usize::try_from(p).unwrap_or(0)).collect();
     while out.last() == Some(&0) {
         out.pop();

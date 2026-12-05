@@ -270,7 +270,7 @@ pub struct Live {
 impl Live {
     /// Channel `ch`'s (a MIDI Out channel).
     pub fn of(ch: &Channel) -> Live {
-        let settings = ch.plugin_state.as_deref().map_or_else(Settings::default, settings);
+        let settings = ch.plugin_state.as_deref().map(Vec::as_slice).map_or_else(Settings::default, settings);
         Live { settings, volume: ch.volume, pan: ch.pan, bend_range: ch.misc.pitch_range }
     }
 }
@@ -520,13 +520,13 @@ impl MoKnob {
 /// The settings of rack row `row` when it is a MIDI Out channel.
 pub fn row_settings(p: &os_model::Project, row: usize) -> Option<Settings> {
     let ch = p.channels.get(row).filter(|c| is_midi_out(c))?;
-    Some(ch.plugin_state.as_deref().map_or_else(Settings::default, settings))
+    Some(ch.plugin_state.as_deref().map(Vec::as_slice).map_or_else(Settings::default, settings))
 }
 
 /// Writes `s` into rack row `row`'s state (a MIDI Out channel); whether anything changed.
 pub fn set_row_settings(p: &mut os_model::Project, row: usize, s: &Settings) -> bool {
     let Some(ch) = p.channels.get_mut(row).filter(|c| is_midi_out(c)) else { return false };
-    let st = ch.plugin_state.get_or_insert_with(default_state);
+    let st = std::sync::Arc::make_mut(ch.plugin_state.get_or_insert_with(|| default_state().into()));
     let before = settings(st);
     write(st, s);
     before != *s
@@ -575,7 +575,7 @@ pub const COLOR: os_model::Rgb = os_model::Rgb::new(0x5e, 0x72, 0x73);
 pub fn make_midi_out(ch: &mut Channel, s: &Settings) {
     ch.kind = ChannelKind::Plugin;
     ch.plugin = Some(FILE_NAME.into());
-    ch.plugin_state = Some(state_with(s));
+    ch.plugin_state = Some(state_with(s).into());
     ch.clear_sample();
     ch.color = Some(COLOR);
     ch.mixer_track = 0;

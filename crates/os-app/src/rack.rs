@@ -1357,6 +1357,7 @@ pub fn open_box(s: &mut State, b: RBox, at: (f32, f32)) {
 pub enum RCmd {
     // Channel menu (§18), on a row.
     PianoRoll(usize),
+    ExtractPatternChannel(usize),
     Graph(usize),
     Rename(usize),
     ChangeColor(usize),
@@ -1686,6 +1687,10 @@ pub fn channel_menu(s: &State, r: usize, x: f32, y: f32) -> Popup {
     let piano_on = s.shown(Win::PianoRoll) && s.selected_channel == r;
     let mut items = vec![
         it("Piano roll", RCmd::PianoRoll(r)).key("F7").mark(Mark::Check(piano_on)),
+        {
+            let item = it("Send piano roll to new pattern", RCmd::ExtractPatternChannel(r));
+            if crate::edit::patterns::has_channel_events(&s.session, s.pattern(), r) { item } else { item.off() }
+        },
         it("Step parameters", RCmd::Graph(r)),
         PItem::sep(),
         it("Rename, color and icon...", RCmd::Rename(r)),
@@ -2026,6 +2031,22 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
                 .start(dir.as_deref().and_then(std::path::Path::parent));
             app.file_dialog(dlg);
         }
+        RCmd::ExtractPatternChannel(r) => {
+            let s = &mut app.state;
+            crate::control_ui::settle_ids(s);
+            let current = s.session.project.pattern(s.pattern())?;
+            let channel = s.session.project.channels.get(r)?;
+            let command = crate::control_ui::Command::ExtractPatternChannel { pattern: current.id.0, channel: channel.id.0 };
+            match crate::control_ui::command(s, "Send piano roll to new pattern", None, vec![command]) {
+                Ok(results) => {
+                    if let Some(number) = results.first().and_then(serde_json::Value::as_u64) {
+                        s.set_pattern(number as u16);
+                        app.focus_channel(r);
+                    }
+                }
+                Err(error) => return Some(error),
+            }
+        }
         RCmd::PianoRoll(r) => {
             app.focus_channel(r);
             app.state.raise(Win::PianoRoll);
@@ -2325,6 +2346,7 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         | RCmd::Sort(_)
         | RCmd::LoadSample(_)
         | RCmd::PianoRoll(_)
+        | RCmd::ExtractPatternChannel(_)
         | RCmd::EventsInPiano(..)
         | RCmd::DeclickSel(_)
         | RCmd::DetachAll(_)

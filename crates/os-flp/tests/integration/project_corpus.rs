@@ -565,10 +565,10 @@ fn plugin_channel_states_survive() {
         let mut any = false;
         for c in project.channels.iter_mut().filter(|c| c.kind == ChannelKind::Plugin) {
             assert!(c.plugin_state.is_some(), "{path}: plugin channel {} without a state", c.index);
-            if let Some(b) = c.plugin_state.as_mut().and_then(|s| s.last_mut()) {
+            if let Some(b) = c.plugin_state.as_mut().map(std::sync::Arc::make_mut).and_then(|s| s.last_mut()) {
                 *b ^= 0x5a;
             }
-            c.plugin_state.as_mut().unwrap().push(3);
+            std::sync::Arc::make_mut(c.plugin_state.as_mut().unwrap()).push(3);
             any = true;
         }
         if !any || project.mixer.len() < 3 {
@@ -597,14 +597,14 @@ fn plugin_channel_states_survive() {
             state: vec![1, 2, 3],
             ..Default::default()
         };
-        ch.plugin_state = Some(os_flp::wrapper::encode(None, &p));
+        ch.plugin_state = Some(os_flp::wrapper::encode(None, &p).into());
         project.channels.push(ch);
         apply(&project, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         let want = settled(project);
         assert_eq!(back.channels, want.channels, "{path}");
         let last = back.channels.last().unwrap();
-        assert_eq!(os_flp::wrapper::decode(last.plugin_state.as_deref().unwrap()), Some(p), "{path}");
+        assert_eq!(os_flp::wrapper::decode(last.plugin_state.as_deref().map(Vec::as_slice).unwrap()), Some(p), "{path}");
         checked += 1;
     }
     assert!(checked > 20, "only {checked} files checked");

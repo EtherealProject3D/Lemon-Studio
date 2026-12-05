@@ -1,4 +1,5 @@
 pub mod midi;
+pub mod dac;
 
 use flate2::read::GzDecoder;
 use std::io::{self, Read};
@@ -339,3 +340,5 @@ pub mod fm_catalog;
 pub mod fm_timeline;
 
 pub mod fm_presets;
+
+pub mod genny;

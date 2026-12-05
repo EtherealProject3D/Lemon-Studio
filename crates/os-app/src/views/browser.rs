@@ -1037,6 +1037,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             Icon::PianoRoll if row.cat == FILE => t.cat_plugin_db,
             _ => c,
         };
+        let folder_color = crate::browser::folder_color(row).map(os_ui::Color::rgb);
+        let ic = folder_color.unwrap_or(ic);
+        let c = folder_color.unwrap_or(c);
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
         // A favorite's star at the row's right end (§10); the label stops before it.
         let fav = is_favorite(s, row);

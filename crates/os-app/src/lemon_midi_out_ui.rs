@@ -114,7 +114,7 @@ mod tests {
         let ch = &a.state.session.project.channels[row];
         assert!(is_midi_out(ch));
         assert_eq!((ch.name.as_deref(), ch.plugin.as_deref(), ch.mixer_track, ch.color), (Some(LEMON_MIDI_OUT), Some(FILE_NAME), 0, Some(COLOR)));
-        assert_eq!(ch.plugin_state.as_deref(), Some(default_state().as_slice()));
+        assert_eq!(ch.plugin_state.as_deref().map(Vec::as_slice), Some(default_state().as_slice()));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some("Lemon MIDI Out"));
         assert!(a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == row, "its window opens");
         // The window's values.
@@ -139,7 +139,7 @@ mod tests {
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let ch = &saved.channels[row];
-        assert_eq!((ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME), Some(state.as_slice())));
+        assert_eq!((ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref().map(Vec::as_slice)), (ChannelKind::Plugin, Some(FILE_NAME), Some(state.as_slice())));
 
         // Reopened: played again, not looked for as an installed plugin; saved again unchanged.
         let mut b = App::new(None);
@@ -220,7 +220,7 @@ mod tests {
         b.open(first.clone());
         assert!(b.state.session.project.channels.iter().all(|c| c.rack.origin.is_some()));
         b.prepare_midi_export();
-        let states: Vec<Option<Vec<u8>>> = b.state.session.project.channels.iter().map(|c| c.plugin_state.clone()).collect();
+        let states: Vec<_> = b.state.session.project.channels.iter().map(|c| c.plugin_state.clone()).collect();
         b.save_to(second.clone());
         assert!(b.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", b.state.message);
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&second).unwrap()).unwrap()).unwrap();
@@ -231,7 +231,7 @@ mod tests {
             assert!(is_midi_out(ch), "row {i}: {:?} {:?}", ch.kind, ch.plugin);
             assert_eq!((ch.name.as_deref(), ch.sample_path.as_deref(), ch.mixer_track), (Some(names[i]), None, 0));
             assert_eq!(ch.plugin_state, states[i]);
-            assert_eq!(settings(ch.plugin_state.as_deref().unwrap()).channel, i as u8);
+            assert_eq!(settings(ch.plugin_state.as_deref().map(Vec::as_slice).unwrap()).channel, i as u8);
         }
         assert_eq!(saved.patterns[0].notes.len(), 1);
     }
@@ -248,6 +248,6 @@ mod tests {
         assert!(!row_settings(&a.state.session.project, row).unwrap().send_levels);
         a.undo_key(false);
         assert!(row_settings(&a.state.session.project, row).unwrap().send_levels);
-        assert_eq!(a.state.session.project.channels[row].plugin_state.as_deref(), Some(default_state().as_slice()));
+        assert_eq!(a.state.session.project.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(default_state().as_slice()));
     }
 }

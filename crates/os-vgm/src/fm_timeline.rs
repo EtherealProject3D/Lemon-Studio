@@ -163,22 +163,29 @@ pub fn build(decoded: &DecodedInstruments, catalog: &Catalog, notes: &[Note]) ->
     // for note timing. Do not create additional notes
     // from repeated key-on writes.
 
+    let last_key_off: BTreeMap<_, _> = decoded.events.iter()
+        .filter(|event| event.port == 0 && event.register == 0x28 && event.value >> 4 == 0)
+        .filter_map(|event| Some(((event.channel?, event.sample), event.offset)))
+        .collect();
     for (index, note) in notes.iter().enumerate() {
         let Some(candidates) = starts.get(&(note.channel, note.start)) else {
             timeline.unmatched_notes += 1;
             continue;
         };
 
-        if candidates.len() > 1 {
+        // Reconstruction drops zero-length notes. A key-on terminated at
+        // this sample cannot be the note that survived it.
+        let key_off = last_key_off.get(&(note.channel, note.start));
+        let candidates = candidates.iter().copied().filter(|&i| {
+            key_off.is_none_or(|&offset| decoded.snapshots[i].offset > offset)
+        });
+        let Some(snapshot_index) = candidates.clone().last() else {
+            timeline.unmatched_notes += 1;
+            continue;
+        };
+        if candidates.take(2).count() > 1 {
             timeline.ambiguous_starts += 1;
         }
-
-        // Multiple key-on writes at the same sample
-        // are flagged. Select the last configuration
-        // as a provisional assignment.
-
-        let snapshot_index = *candidates.last().unwrap();
-
         let snapshot = decoded.snapshots[snapshot_index];
         let assignment = catalog.assignments[snapshot_index];
 
@@ -361,6 +368,20 @@ mod tests {
         assert_eq!(t.register_changes.len(), 1);
         assert_eq!(t.register_changes[0].sample, 0);
         assert_eq!(t.register_changes[0].previous, Some(0x10));
+    }
+
+    #[test]
+    fn ignores_a_same_sample_note_ended_before_the_surviving_key_on() {
+        let data = vgm(&[
+            0x52, 0xa4, 0x22, 0x52, 0xa0, 0x80, 0x52, 0x28, 0xf0,
+            0x52, 0x28, 0x00, 0x52, 0xb0, 0x07, 0x52, 0x28, 0xf0,
+            0x62, 0x52, 0x28, 0x00, 0x66,
+        ]);
+        let timeline = reconstruct(&data).unwrap();
+        assert_eq!(timeline.notes.len(), 1);
+        assert_eq!(timeline.notes[0].snapshot, 2);
+        assert_eq!(timeline.ambiguous_starts, 0);
+        assert_eq!(timeline.unmatched_notes, 0);
     }
 
     #[test]

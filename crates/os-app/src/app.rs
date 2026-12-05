@@ -23532,6 +23532,100 @@ mod tests {
         assert_eq!((app.state.session.project.patterns.len(), app.state.session.history.at()), (3, n + 1));
     }
 
+    #[test]
+    fn channel_knobs_share_instrument_state_and_send_live_levels() {
+        use crate::knobs::KnobId;
+        use std::sync::Arc;
+
+        let mut app = App::new(None);
+        let mut project = test_project();
+        let state = Arc::new(vec![0x5a; 2_500_000]);
+        project.channels[0].plugin_state = Some(state.clone());
+        project.channels[0].pan = -1.0;
+        project.channels[1].pan = 1.0;
+        app.state.session.project = crate::locked::Locked::new(project);
+        let pan = KnobId::ChanPan(0);
+        let volume = KnobId::ChanVol(0);
+        assert_eq!(app.state.knob(pan), 0.0);
+        assert_eq!(app.state.knob_text(pan), "Channel panning: 100% left");
+        assert_eq!(app.state.knob(KnobId::ChanPan(1)), 1.0);
+
+        let mut playing = crate::rack::play_project(&app.state);
+        app.state.set_knob(pan, 0.75);
+        app.state.set_knob(volume, 0.25);
+        let updated = crate::rack::play_project(&app.state);
+        assert_eq!(app.state.knob(pan), 0.75);
+        assert_eq!(app.state.knob(volume), 0.25);
+        assert!(Arc::ptr_eq(updated.channels[0].plugin_state.as_ref().unwrap(), &state));
+        assert_eq!(os_engine::live_edits(&mut playing, &updated).unwrap().len(), 2);
+        assert_eq!(playing.channels[0].pan, 0.5);
+        assert_eq!(playing.channels[0].volume, 0.25);
+    }
+
+    #[test]
+    fn send_piano_roll_to_new_pattern_moves_one_instrument_and_mirrors_clips() {
+        use crate::{playlist, rack};
+        use os_model::{Clip, ClipSource, ControlPoint};
+
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        let mut clip = Clip::new(768, 192, 0, ClipSource::Pattern(1));
+        clip.window = Some((96.0, 288.0));
+        clip.set_id(42);
+        let original = Pattern {
+            number: 1,
+            name: Some("Mixed".into()),
+            notes: vec![Note::step(0, 0), Note::step(1, 24)],
+            controls: vec![ControlPoint::new(24, 1, ControlPoint::PAN, 9000)],
+            loops: vec![(1, 8)],
+            ..Pattern::default()
+        };
+        app.state.session.project.get_mut().patterns = vec![original.clone()];
+        let a = playlist::arr_mut(&mut app.state.session);
+        a.tracks[0].enabled = false;
+        let mut repeated = Clip { position: 1536, muted: true, ..clip };
+        repeated.set_id(43);
+        a.clips = vec![clip, repeated];
+        let mut alternate = os_flp::project::default_arrangement();
+        alternate.clips.push(Clip::new(384, 192, 2, ClipSource::Pattern(1)));
+        app.state.session.project.get_mut().arrangements.push(alternate);
+        app.state.set_pattern(1);
+
+        let menu = rack::channel_menu(&app.state, 1, 0.0, 0.0);
+        assert!(menu.items.iter().any(|item| item.enabled && item.label == "Send piano roll to new pattern"));
+        app.state.hide(Win::PianoRoll);
+        assert_eq!(rack::run(&mut app, rack::RCmd::ExtractPatternChannel(1)), None);
+        assert!(!app.state.shown(Win::PianoRoll));
+
+        let project = &app.state.session.project;
+        let number = app.state.pattern();
+        assert_ne!(number, 1);
+        let split = project.pattern(number).unwrap();
+        assert_eq!(split.name.as_deref(), Some("Clap"));
+        assert_eq!(split.notes, original.notes[1..]);
+        assert_eq!(split.controls, original.controls);
+        assert_eq!(split.loops, original.loops);
+        assert_eq!(project.pattern(1).unwrap().notes, original.notes[..1]);
+        assert!(project.pattern(1).unwrap().controls.is_empty());
+        for (arrangement, count) in project.arrangements.iter().zip([2, 1]) {
+            assert_eq!(arrangement.clips.len(), count * 2);
+            for (source, copy) in arrangement.clips[..count].iter().zip(&arrangement.clips[count..]) {
+                assert_eq!(copy.source, ClipSource::Pattern(number));
+                assert_ne!(source.track, copy.track);
+                assert_eq!((copy.position, copy.length, copy.window, copy.muted),
+                           (source.position, source.length, source.window, source.muted));
+                assert_ne!(source.id.0, copy.id.0);
+                assert_eq!(arrangement.tracks[usize::from(copy.track)].enabled,
+                           arrangement.tracks[usize::from(source.track)].enabled);
+            }
+        }
+
+        playlist::run(&mut app, playlist::Cmd::Undo);
+        assert_eq!(app.state.session.project.patterns, [original]);
+        assert_eq!(app.state.session.project.arrangements[0].clips.len(), 2);
+        assert_eq!(app.state.session.project.arrangements[1].clips.len(), 1);
+    }
+
     /// TOOLS / the channel rack's options > Switch all / selected audio clip channels to ▸ (spec: ui/channel-switches.md
     /// §1, §6): the stretch methods in two columns; a pick asks "Confirm" first; Ok sets the method on the audio clip
     /// channels (all, or the selected ones) and their Lemon Sampler, keeping TIME, PITCH and MUL; Cancel changes nothing;

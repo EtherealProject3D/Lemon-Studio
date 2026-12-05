@@ -360,7 +360,7 @@ pub fn wrap_channel_in(s: &mut crate::session::Session, row: usize) -> Result<St
     // A new id at once, before the container plays the channel.
     ch.id = Id::NONE;
     ch.plugin = Some(CONTAINER.into());
-    ch.plugin_state = Some(encode(&[member]));
+    ch.plugin_state = Some(encode(&[member]).into());
     s.control.settle(s.project.get_mut());
     let stuck = retarget_in(&moved, s);
     Ok(format!("{name} in a container{}", stuck_text(stuck)))

@@ -421,7 +421,7 @@ fn a_new_channel_can_start_from_a_saved_state() {
     let r = apply(&mut a.state, &test_client(), None, vec![cmd(json!({"op": "add_channel", "plugin": crate::soundfont::LEMON_SOUNDFONT, "state": state}))]).unwrap();
     let ch = r[0]["channel"].as_u64().unwrap() as u32;
     let c = a.state.session.project.channels.iter().find(|c| c.id.0 == ch).unwrap();
-    assert_eq!((c.plugin.as_deref(), c.plugin_state.as_deref()), (Some(crate::soundfont::FILE_NAME), Some(&state[..])));
+    assert_eq!((c.plugin.as_deref(), c.plugin_state.as_deref().map(Vec::as_slice)), (Some(crate::soundfont::FILE_NAME), Some(&state[..])));
     assert!(a.state.session.control.host.is_empty());
     for bad in [json!({"op": "add_channel", "state": state}), json!({"op": "add_channel", "plugin": crate::soundfont::LEMON_SOUNDFONT, "state": []}), json!({"op": "add_channel", "kind": "layer", "state": state})] {
         assert!(apply(&mut a.state, &test_client(), None, vec![cmd(bad.clone())]).is_err(), "{bad}");

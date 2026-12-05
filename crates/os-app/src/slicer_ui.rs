@@ -111,7 +111,7 @@ mod tests {
         assert!(a.state.session.hosted_rows.contains(&row));
         a.save_to(file.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(lemon_slicer::params::default_state().as_slice()));
+        assert_eq!(saved.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(lemon_slicer::params::default_state().as_slice()));
 
         let fl = state_for(&wav);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
@@ -119,7 +119,7 @@ mod tests {
         a.save_to(file.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
         assert_eq!(saved.channels[row].plugin.as_deref(), Some("Fruity slicer"));
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
+        assert_eq!(saved.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(file.clone());
@@ -151,7 +151,7 @@ mod tests {
         let ch = &a.state.session.project.channels[row];
         assert!(is_slicer(ch));
         assert_eq!(ch.name.as_deref(), Some(format!("openstudio-to-slicer-{}", std::process::id()).as_str()));
-        let st = State::parse(ch.plugin_state.as_deref().unwrap()).unwrap();
+        let st = State::parse(ch.plugin_state.as_deref().map(Vec::as_slice).unwrap()).unwrap();
         assert_eq!(st.slices.iter().map(|s| s.start).collect::<Vec<_>>(), [0, 11025, 22050]);
         assert_eq!(st.slices[1].name(), "Part 2");
         assert_eq!(a.state.selected_channel, row);

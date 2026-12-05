@@ -60,7 +60,7 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
-            ch.plugin_state = Some(st);
+            ch.plugin_state = Some(st.into());
         }
     }
 }

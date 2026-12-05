@@ -185,7 +185,7 @@ pub fn is_container_channel(ch: &os_model::Channel) -> bool {
 pub fn state_in(p: &Project, t: u16, k: u8) -> Option<&[u8]> {
     if k == CHANNEL {
         let ch = p.channels.get(usize::from(t)).filter(|c| is_container_channel(c))?;
-        return ch.plugin_state.as_deref().or(Some(&[][..]));
+        return ch.plugin_state.as_deref().map(Vec::as_slice).or(Some(&[][..]));
     }
     let slot = p.mixer.iter().find(|m| m.index == t)?.slots.get(usize::from(k))?.as_ref()?;
     (slot.name == CONTAINER).then_some(slot.state.as_slice())
@@ -195,7 +195,7 @@ pub fn state_in(p: &Project, t: u16, k: u8) -> Option<&[u8]> {
 pub fn state_in_mut(p: &mut Project, t: u16, k: u8) -> Option<&mut Vec<u8>> {
     if k == CHANNEL {
         let ch = p.channels.get_mut(usize::from(t)).filter(|c| is_container_channel(c))?;
-        return Some(ch.plugin_state.get_or_insert_with(Vec::new));
+        return Some(Arc::make_mut(ch.plugin_state.get_or_insert_with(Arc::default)));
     }
     let slot = p.mixer.iter_mut().find(|m| m.index == t)?.slots.get_mut(usize::from(k))?.as_mut()?;
     (slot.name == CONTAINER).then_some(&mut slot.state)
@@ -323,7 +323,7 @@ pub fn pct(v: f32) -> i32 {
 /// `each_member_cpu` reading: `f` sees each member's CPU settings.
 pub fn each_member_cpu_of(p: &Project, mut f: impl FnMut(&os_model::PluginCpu)) {
     let slots = p.mixer.iter().flat_map(|m| m.slots.iter().flatten()).filter(|s| s.name == CONTAINER).map(|s| &s.state);
-    let channels = p.channels.iter().filter(|c| is_container_channel(c)).filter_map(|c| c.plugin_state.as_ref());
+    let channels = p.channels.iter().filter(|c| is_container_channel(c)).filter_map(|c| c.plugin_state.as_deref());
     for b in slots.chain(channels) {
         for m in decode(b).unwrap_or_default() {
             f(&m.cpu);
@@ -333,7 +333,7 @@ pub fn each_member_cpu_of(p: &Project, mut f: impl FnMut(&os_model::PluginCpu)) 
 
 pub fn each_member_cpu(p: &mut Project, mut f: impl FnMut(&mut os_model::PluginCpu)) {
     let slots = p.mixer.iter_mut().flat_map(|m| m.slots.iter_mut().flatten()).filter(|s| s.name == CONTAINER).map(|s| &mut s.state);
-    let channels = p.channels.iter_mut().filter(|c| is_container_channel(c)).filter_map(|c| c.plugin_state.as_mut());
+    let channels = p.channels.iter_mut().filter(|c| is_container_channel(c)).filter_map(|c| c.plugin_state.as_mut().map(Arc::make_mut));
     for b in slots.chain(channels) {
         let Some(mut list) = decode(b) else { continue };
         let before = list.clone();

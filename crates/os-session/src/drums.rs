@@ -58,7 +58,7 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
-            ch.plugin_state = Some(st);
+            ch.plugin_state = Some(st.into());
         }
     }
 }
@@ -66,14 +66,25 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
 /// The plugin state for a channel's FPC state: every layer's stored sample path resolved for the plugin to open (FL's
 /// placeholders made real), the stored paths kept in the state.
 pub fn plugin_state(st: &crate::settings_file::SettingsStore, fl: &[u8]) -> Vec<u8> {
+    plugin_state_at(st, fl, None)
+}
+
+fn plugin_state_at(st: &crate::settings_file::SettingsStore, fl: &[u8], project: Option<&std::path::Path>) -> Vec<u8> {
     #[cfg(feature = "stock-drum-sampler")]
     {
-        let paths: Vec<String> = lemon_drum_sampler::params::stored_paths(fl).iter().map(|p| crate::plugins::resolve_sample(st, p)).collect();
+        let paths: Vec<String> = lemon_drum_sampler::params::stored_paths(fl).iter().map(|p| {
+            if let (Some(folder), Some(sample)) = (project.and_then(std::path::Path::parent), p.strip_prefix("Project Samples/")) {
+                if !sample.is_empty() && std::path::Path::new(sample).file_name().is_some_and(|name| name == sample) {
+                    return folder.join("Project Samples").join(sample).to_string_lossy().into_owned();
+                }
+            }
+            crate::plugins::resolve_sample(st, p)
+        }).collect();
         lemon_drum_sampler::params::plugin_state_from_fl(fl, &paths)
     }
     #[cfg(not(feature = "stock-drum-sampler"))]
     {
-        let _ = st;
+        let _ = (st, project);
         fl.to_vec()
     }
 }
@@ -100,7 +111,7 @@ pub fn sync_drums(s: &mut crate::session::Session) {
             break;
         }
         let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
-        match s.plugins.create_with(row, index, Some(&plugin_state(&s.settings, &fl))) {
+        match s.plugins.create_with(row, index, Some(&plugin_state_at(&s.settings, &fl, s.path.as_deref()))) {
             Ok(_) => {
                 s.hosted_rows.push(row);
                 added = true;

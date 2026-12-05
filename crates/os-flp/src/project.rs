@@ -945,7 +945,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
             .and_then(Event::data)
             .map(|d| decode_text(d, enc))
             .filter(|s| !s.is_empty()),
-        plugin_state: loc.state.and_then(|i| events[i].data()).map(<[u8]>::to_vec),
+        plugin_state: loc.state.and_then(|i| events[i].data()).map(|state| state.to_vec().into()),
         color: loc.color.filter(|_| custom).map(|i| rgb_from_bgr(int(&events[i]))),
         enabled: loc.enabled.is_none_or(|i| int(&events[i]) != 0),
         pan: i32_at(0).map_or(0.0, |v| f64::from(v) / 6400.0 - 1.0),
@@ -3041,10 +3041,10 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if ch.plugin_state != old.plugin_state {
             if let Some(st) = &ch.plugin_state {
                 match loc.state {
-                    Some(i) => set_data(&mut events[i], st.clone()),
+                    Some(i) => set_data(&mut events[i], st.to_vec()),
                     None if ch.kind == ChannelKind::Plugin => {
                         let at = loc.color_flag.or(loc.color).or(loc.name).or(loc.plugin_rec).map_or(loc.start + 2, |i| i + 1);
-                        inserts.push((at, Event::new(id::PLUGIN_STATE, Value::var(st.clone()))));
+                        inserts.push((at, Event::new(id::PLUGIN_STATE, Value::var(st.to_vec()))));
                     }
                     None => {}
                 }
@@ -3979,7 +3979,7 @@ fn channel_block_events(ch: &Channel, auto: Option<&Automation>, unsorted: u32, 
     b.push(Event::new(id::COLOR, Value::U32(color)));
     b.push(Event::new(id::CH_COLOR_FLAG, Value::U8(u8::from(ch.color.is_some()))));
     if let Some(st) = ch.plugin_state.as_ref().filter(|_| plugin.is_some()) {
-        b.push(Event::new(id::PLUGIN_STATE, Value::var(st.clone())));
+        b.push(Event::new(id::PLUGIN_STATE, Value::var(st.to_vec())));
     }
     b.push(Event::new(id::CH_ENABLED, Value::U8(u8::from(ch.enabled))));
     b.push(Event::new(id::CH_TARGET, Value::U16(ch.mixer_track)));
@@ -4808,7 +4808,7 @@ mod tests {
             let mut ch = sampler(index, "Other", 1);
             ch.kind = kind;
             if kind == ChannelKind::Plugin {
-                (ch.plugin, ch.plugin_state) = (Some(crate::wrapper::WRAPPER.into()), Some(vec![10, 0, 0, 0]));
+                (ch.plugin, ch.plugin_state) = (Some(crate::wrapper::WRAPPER.into()), Some(vec![10, 0, 0, 0].into()));
             }
             p.channels.push(ch);
         }
@@ -5197,7 +5197,7 @@ mod tests {
         let mut p = new_project();
         let mut ch = sampler(2, "Synth", 1);
         ch.kind = ChannelKind::Plugin;
-        (ch.plugin, ch.plugin_state) = (Some(crate::wrapper::WRAPPER.into()), Some(vec![10, 0, 0, 0]));
+        (ch.plugin, ch.plugin_state) = (Some(crate::wrapper::WRAPPER.into()), Some(vec![10, 0, 0, 0].into()));
         p.channels.push(ch);
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
@@ -5819,7 +5819,7 @@ mod tests {
         let mut ch = sampler(2, "Lead", 3);
         ch.kind = ChannelKind::Plugin;
         ch.plugin = Some(crate::wrapper::WRAPPER.into());
-        ch.plugin_state = Some(vec![10, 0, 0, 0, 9, 9]);
+        ch.plugin_state = Some(vec![10, 0, 0, 0, 9, 9].into());
         p.channels.push(ch.clone());
         let mut file = create(&p).unwrap();
         let ids: Vec<u8> = {
@@ -5834,9 +5834,9 @@ mod tests {
         assert_eq!(back.channels[2].plugin, ch.plugin);
         assert_eq!(back.channels[2].plugin_state, ch.plugin_state);
         let mut edited = back.clone();
-        edited.channels[2].plugin_state = Some(vec![1; 40]);
+        edited.channels[2].plugin_state = Some(vec![1; 40].into());
         apply(&edited, &mut file).unwrap();
-        assert_eq!(load(&file).unwrap().channels[2].plugin_state, Some(vec![1; 40]));
+        assert_eq!(load(&file).unwrap().channels[2].plugin_state, Some(vec![1; 40].into()));
         // Sampler channels keep their minimal block (no window record).
         assert!(events_of(&file).unwrap().iter().filter(|e| e.id == id::PLUGIN_REC).count() == 1);
     }

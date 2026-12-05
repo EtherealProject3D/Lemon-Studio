@@ -113,7 +113,7 @@ pub fn store(settings: &crate::settings_file::SettingsStore, proj: &mut Project,
         let Some(st) = plugins.osc3_file_state(row) else { continue };
         if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
             ch.plugin = Some(FILE_NAME.into());
-            ch.plugin_state = Some(st);
+            ch.plugin_state = Some(st.into());
         }
         follow_sample(settings, proj, plugins, row, true);
     }
@@ -171,7 +171,7 @@ pub fn sync_osc3(s: &mut crate::session::Session) {
                 break;
             }
             let ch = &s.project.channels[row];
-            let fl = ch.plugin_state.clone().unwrap_or_else(lemon_3x_osc::params::default_state);
+            let fl = ch.plugin_state.clone().unwrap_or_else(|| lemon_3x_osc::params::default_state().into());
             let mut st = lemon_3x_osc::params::plugin_state_from_fl(&channel_voicing(ch, &fl));
             // The channel's sample is the custom shape's (spec: plugins/3x-osc.md §1); the plugin opens the file
             // directly, so factory placeholders become real paths.

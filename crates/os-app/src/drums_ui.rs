@@ -89,13 +89,13 @@ mod tests {
         assert!(a.state.session.hosted_rows.contains(&row));
         a.save_to(file.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(lemon_drum_sampler::params::default_state().as_slice()));
+        assert_eq!(saved.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(lemon_drum_sampler::params::default_state().as_slice()));
 
         let fl = state_for(&path);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
         a.save_to(file.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
+        assert_eq!(saved.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(file.clone());
@@ -122,7 +122,7 @@ mod tests {
         a.sync_drums();
         for &r in &rows {
             let fl = project.channels[r].plugin_state.clone().expect("an FPC state");
-            assert_eq!(a.state.session.plugins.drums_file_state(r).as_ref(), Some(&fl), "channel {r}");
+            assert_eq!(a.state.session.plugins.drums_file_state(r).as_deref(), Some(fl.as_slice()), "channel {r}");
             let st = State::parse(&fl).expect("a readable state");
             let pads: Vec<_> = st.pads().into_iter().filter(|p| p.sounding().next().is_some()).collect();
             assert!(pads.len() >= 8, "channel {r}: {} pads with samples", pads.len());

@@ -126,7 +126,7 @@ fn stock_plugin_files(s: &State) -> Vec<PathBuf> {
             _ => continue,
         };
         let live = s.session.plugins.state(row);
-        for state in live.as_deref().into_iter().chain(ch.plugin_state.as_deref()) {
+        for state in live.as_deref().into_iter().chain(ch.plugin_state.as_deref().map(Vec::as_slice)) {
             let (_, json) = crate::plugins::state_json(state);
             let Ok(state) = serde_json::from_slice::<serde_json::Value>(json) else { continue };
             let field = &state["fields"][field];

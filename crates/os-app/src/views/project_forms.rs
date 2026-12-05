@@ -21,6 +21,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
         Form::Export(f) => super::export_form::paint(ui, s, m, f),
         Form::Midi(f) => super::midi_form::paint(ui, s, m, f),
         Form::Genesis(f) => genesis(ui, s, m, f),
+        Form::GenesisDestination(f) => genesis_destination(ui, s, m, f),
     }
 }
 
@@ -99,7 +100,7 @@ fn genesis(
     m: &Modal,
     f: &crate::genesis_import::GenesisForm,
 ) {
-    let r = place(s, m, 570.0, 510.0);
+    let r = place(s, m, 570.0, 575.0);
     frame(ui, r, "Import Genesis audio");
 
     panel(ui, Rect::new(
@@ -151,6 +152,12 @@ fn genesis(
         DHit::Form(FHit::Field(0)),
         "Reference tempo for the project grid",
     );
+
+    let tempo_hint = f.tempo_estimate.map_or_else(
+        || "No clear tempo. Enter BPM manually.".to_owned(),
+        |bpm| format!("Estimated {bpm:.3} BPM. Edit if needed."),
+    );
+    label(ui, x + 254.0, y + 112.0, &tempo_hint, true);
 
     label(ui, x, y + 145.0, "YM2612 FM channels", true);
 
@@ -248,6 +255,19 @@ fn genesis(
         "Preserve PSG attenuation envelopes",
     );
 
+    if std::env::var_os("LEMON_GENNY_TEMPLATE").is_some() {
+        check(ui, x + 4.0, y + 401.0, "Combine matching FM instruments", f.combine_fm,
+            f.mask & 0x3f != 0, FHit::Check(7), "Share a piano roll across compatible patches and automate FM operator levels");
+        label(ui, x, y + 434.0, "FM track order", true);
+        for (i, (order, text)) in crate::genesis_import::FmOrder::OPTIONS.into_iter().enumerate() {
+            let b = Rect::new(x + i as f32 * 178.0, y + 455.0, 169.0, 25.0);
+            let act = Action::Dlg(DHit::Form(FHit::Check(i as u8 + 4)));
+            let down = ui.down(b, &act);
+            let hov = ui.hit(b, act, "Change FM track order");
+            button(ui, b, text, f.order == order, hov, down, false);
+        }
+    }
+
     let status = if f.bpm().is_none() {
         "Enter a tempo between 10 and 400 BPM"
     } else if f.selected_notes() == 0 {
@@ -256,7 +276,7 @@ fn genesis(
         "Lemon Trio instruments - noise is a guide"
     };
 
-    label(ui, x, y + 405.0, status, f.valid());
+    label(ui, x, y + 489.0, status, f.valid());
 
     let by = r.bottom() - 12.0 - BTN_H;
 
@@ -281,4 +301,66 @@ fn genesis(
     let hov = ui.hit(c, act, "Cancel Genesis import");
 
     button(ui, c, "Cancel", false, hov, down, false);
+}
+
+fn genesis_destination(ui: &mut Ui, s: &State, m: &Modal, f: &crate::genesis_project::Destination) {
+    use crate::genesis_project::FOLDERS_PER_PAGE;
+    let r = place(s, m, 600.0, 480.0);
+    frame(ui, r, "Create Genesis Project");
+    panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, r.h - 83.0));
+    let x = r.x + 18.0;
+    let y = r.y;
+    let width = r.w - 36.0;
+    let action = |ui: &mut Ui, rect, label, event, enabled| {
+        let act = Action::Dlg(DHit::Form(event));
+        let down = enabled && ui.down(rect, &act);
+        let hov = enabled && ui.hit(rect, act, "Project folder");
+        button(ui, rect, label, false, hov, down, false);
+    };
+    label(ui, x, y + 39.0, "Project name", true);
+    field(ui, Rect::new(x, y + 60.0, width, 25.0), &f.name, f.new_folder.is_none(),
+        DHit::Form(FHit::Field(0)), "Name of the new Lemon Studio project");
+    let location = if f.relative.as_os_str().is_empty() {
+        "My Projects".to_owned()
+    } else {
+        format!("My Projects / {}", f.relative.display())
+    };
+    label(ui, x, y + 98.0, &location, true);
+    action(ui, Rect::new(x, y + 121.0, 120.0, 25.0), "Up one folder", FHit::Check(0), !f.relative.as_os_str().is_empty());
+    action(ui, Rect::new(x + 128.0, y + 121.0, 110.0, 25.0), "New folder", FHit::Check(1), true);
+    if let Some(new) = &f.new_folder {
+        field(ui, Rect::new(x + 246.0, y + 121.0, width - 324.0, 25.0), new, true,
+            DHit::Form(FHit::Field(1)), "Name of the new subfolder");
+        action(ui, Rect::new(x + width - 70.0, y + 121.0, 70.0, 25.0), "Add", FHit::Check(2), true);
+    }
+    for (i, folder) in f.folders.iter().skip(f.page * FOLDERS_PER_PAGE).take(FOLDERS_PER_PAGE).enumerate() {
+        action(ui, Rect::new(x, y + 157.0 + i as f32 * 28.0, width, 24.0),
+            folder.as_str(), FHit::Item(i as u8), true);
+    }
+    if f.folders.is_empty() {
+        label(ui, x, y + 161.0, "No subfolders", false);
+    }
+    if f.folders.len() > FOLDERS_PER_PAGE {
+        action(ui, Rect::new(x, y + 329.0, 90.0, 24.0), "Previous", FHit::Check(3), f.page > 0);
+        action(ui, Rect::new(x + 98.0, y + 329.0, 90.0, 24.0), "Next", FHit::Check(4),
+            (f.page + 1) * FOLDERS_PER_PAGE < f.folders.len());
+    }
+    let name = f.name.text.trim();
+    let preview = if f.file().exists() {
+        format!("{name}.lemon already exists here")
+    } else {
+        format!("Will create {name}.lemon and Project Samples")
+    };
+    label(ui, x, y + 369.0, &preview, true);
+    let by = r.bottom() - 12.0 - BTN_H;
+    let main = Rect::new(r.right() - 268.0, by, 160.0, BTN_H);
+    let act = Action::Dlg(DHit::Form(FHit::Main));
+    let down = f.valid() && ui.down(main, &act);
+    let hov = f.valid() && ui.hit(main, act, "Create and import the project");
+    button(ui, main, "Create & Import", f.valid(), hov, down, false);
+    let cancel = Rect::new(r.right() - 100.0, by, 88.0, BTN_H);
+    let act = Action::Dlg(DHit::Cancel);
+    let down = ui.down(cancel, &act);
+    let hov = ui.hit(cancel, act, "Cancel without creating files");
+    button(ui, cancel, "Cancel", false, hov, down, false);
 }

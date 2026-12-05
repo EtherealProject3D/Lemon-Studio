@@ -900,6 +900,12 @@ impl App {
             RowCmd::Preview => self.preview_sample(&sample?),
             RowCmd::Send => return send_sample(s, &sample?, &row.label),
             RowCmd::NewChannel => self.sample_to_channel(sample?, None),
+            RowCmd::FolderColor(color) => {
+                let key = folder_color_key(&row)?;
+                let value = color.map_or_else(String::new, |color| format!("{color:06x}"));
+                crate::prefs::set_text(&key, &value);
+                self.invalidate();
+            }
             RowCmd::OpenFolder => open_folder(&row.path?),
             RowCmd::ShowInFolder => crate::theme_library::show_in_folder(&row.path?),
             // File ▸ Browser extra search folders, the root's Browser name selected for typing.
@@ -1166,6 +1172,7 @@ pub enum RowCmd {
     /// The channel's window (its plugin's, Lemon Sampler's, or the channel settings).
     ChannelWindow,
     OpenProject,
+    FolderColor(Option<u32>),
     Manage(crate::browser_files::Command),
     /// A sample played (§7), loaded into the selected channel, or into a new Lemon Sampler channel.
     Preview,
@@ -1191,6 +1198,17 @@ const FILE_MANAGER: [&str; 2] = ["Open in file manager", "Show in file manager"]
 
 /// A row's menu (spec §8): Open / Close for a node, what the row's kind offers, the file manager for a disk entry, then
 /// the structure commands every row has.
+fn folder_color_key(row: &view::Row) -> Option<String> {
+    row.open?;
+    let key = row.path.as_ref().map_or_else(|| row.key.clone(), |path| format!("disk:{}", path.to_string_lossy()));
+    // Settings use line-oriented keys. Encode paths and category ids without delimiters.
+    Some(format!("browser-folder-color-{}", key.bytes().map(|b| format!("{b:02x}")).collect::<String>()))
+}
+
+pub fn folder_color(row: &view::Row) -> Option<u32> {
+    u32::from_str_radix(&crate::prefs::text(&folder_color_key(row)?)?, 16).ok()
+}
+
 pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     use crate::patterns::Cmd as P;
     use crate::rack::RCmd;
@@ -1285,6 +1303,17 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         if root {
             items.extend([r("Rename...", RowCmd::Rename), r("Remove from browser", RowCmd::Remove)]);
         }
+    }
+    if row.open.is_some() {
+        let current = folder_color(row);
+        let colors = [
+            ("Red", Some(0xe76f70)), ("Orange", Some(0xebac61)), ("Yellow", Some(0xe4cc68)),
+            ("Green", Some(0x76c982)), ("Blue", Some(0x77aef0)), ("Purple", Some(0xb890e4)),
+            ("Reset to default", None),
+        ];
+        items.push(PItem::sub("Set folder color", colors.into_iter().map(|(name, color)| {
+            r(name, RowCmd::FolderColor(color)).mark(Mark::Check(current == color))
+        }).collect()));
     }
     // Files and plugins can be favorites (§10; folders cannot).
     if matches!(row.item, Item::Sample(_) | Item::Preset(_) | Item::File(_) | Item::Project(_) | Item::Generator(_) | Item::Effect(_)) {

@@ -52,14 +52,14 @@ mod tests {
         assert_eq!(a.state.session.plugins.ogun_file_state(row), Some(Vec::new()));
         a.save_to(path.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        assert_eq!((saved.channels[row].plugin.as_deref(), saved.channels[row].plugin_state.as_deref()), (Some(FILE_NAME), None));
+        assert_eq!((saved.channels[row].plugin.as_deref(), saved.channels[row].plugin_state.as_deref().map(Vec::as_slice)), (Some(FILE_NAME), None));
 
         // A patch goes in (as a preset load does), the project is saved and reopened.
         let fl = patch();
         assert!(a.state.session.plugins.set_state(row, &smith::plugin_state_from_fl(&fl)));
         a.save_to(path.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
+        assert_eq!(saved.channels[row].plugin_state.as_deref().map(Vec::as_slice), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(path.clone());

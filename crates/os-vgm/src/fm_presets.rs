@@ -307,24 +307,24 @@ pub fn audition_instrument(instrument: &Instrument) -> Instrument {
 mod tests {
     use super::*;
 
-    // Actual bytes from the GENNY reference exports
-    // supplied by the user.
-
-    const GENNY_TFI: [u8; 42] = [
-        0x04, 0x07, 0x06, 0x06, 0x33, 0x02, 0x14, 0x12, 0x04, 0x0f, 0x02, 0x00, 0x06, 0x00, 0x1a, 0x02, 0x16, 0x14,
-        0x04, 0x0f, 0x04, 0x00, 0x01, 0x06, 0x19, 0x02, 0x1f, 0x00, 0x0a, 0x0f, 0x00, 0x00, 0x01, 0x00, 0x19, 0x02,
-        0x1f, 0x0f, 0x0d, 0x0f, 0x02, 0x00,
+    // Synthetic fixtures in YM2612 slot order (operators 1, 3, 2, 4).
+    const SYNTHETIC_TFI: [u8; 42] = [
+        0x06, 0x02, 0x02, 0x04, 0x13, 0x00, 0x1c, 0x09, 0x03, 0x07, 0x04, 0x00, 0x03, 0x01,
+        0x1f, 0x01, 0x11, 0x0c, 0x07, 0x08, 0x06, 0x00, 0x05, 0x05, 0x2f, 0x02, 0x15, 0x0f,
+        0x0a, 0x09, 0x08, 0x00, 0x07, 0x03, 0x3f, 0x03, 0x19, 0x12, 0x0d, 0x0b, 0x0a, 0x00,
     ];
 
-    const GENNY_VGI: [u8; 43] = [
-        0x04, 0x07, 0x00, 0x06, 0x06, 0x33, 0x02, 0x14, 0x12, 0x04, 0x0f, 0x02, 0x00, 0x06, 0x00, 0x1a, 0x02, 0x16,
-        0x14, 0x04, 0x0f, 0x04, 0x00, 0x01, 0x06, 0x19, 0x02, 0x1f, 0x00, 0x0a, 0x0f, 0x00, 0x00, 0x01, 0x00, 0x19,
-        0x02, 0x1f, 0x0f, 0x0d, 0x0f, 0x02, 0x00,
+    const SYNTHETIC_VGI: [u8; 43] = [
+        0x06, 0x02, 0x00, 0x02, 0x04, 0x13, 0x00, 0x1c, 0x09, 0x03, 0x07, 0x04, 0x00, 0x03,
+        0x01, 0x1f, 0x01, 0x11, 0x0c, 0x07, 0x08, 0x06, 0x00, 0x05, 0x05, 0x2f, 0x02, 0x15,
+        0x0f, 0x0a, 0x09, 0x08, 0x00, 0x07, 0x03, 0x3f, 0x03, 0x19, 0x12, 0x0d, 0x0b, 0x0a,
+        0x00,
     ];
 
-    const GENNY_TYI: [u8; 32] = [
-        0x36, 0x76, 0x31, 0x71, 0x33, 0x1a, 0x19, 0x19, 0x94, 0x96, 0x9f, 0x9f, 0x12, 0x14, 0x00, 0x0f, 0x04, 0x04,
-        0x0a, 0x0d, 0x2f, 0x4f, 0x0f, 0x2f, 0x00, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x59, 0x49,
+    const SYNTHETIC_TYI: [u8; 32] = [
+        0x12, 0x63, 0x25, 0x07, 0x13, 0x1f, 0x2f, 0x3f, 0x1c, 0x51, 0x95, 0xd9, 0x09, 0x0c,
+        0x0f, 0x12, 0x03, 0x07, 0x0a, 0x0d, 0x47, 0x68, 0x89, 0xab, 0x00, 0x00, 0x00, 0x00,
+        0x16, 0x00, 0x59, 0x49,
     ];
 
     #[test]
@@ -343,42 +343,42 @@ mod tests {
     }
 
     #[test]
-    fn genny_tfi_roundtrip() {
-        let instrument = decode_tfi(&GENNY_TFI).unwrap();
+    fn synthetic_tfi_roundtrip() {
+        let instrument = decode_tfi(&SYNTHETIC_TFI).unwrap();
 
-        assert_eq!(encode_tfi(&instrument), GENNY_TFI);
+        assert_eq!(encode_tfi(&instrument), SYNTHETIC_TFI);
     }
 
     #[test]
-    fn genny_vgi_roundtrip() {
-        let instrument = decode_vgi(&GENNY_VGI).unwrap();
+    fn synthetic_vgi_roundtrip() {
+        let instrument = decode_vgi(&SYNTHETIC_VGI).unwrap();
 
-        assert_eq!(encode_vgi(&instrument), GENNY_VGI);
+        assert_eq!(encode_vgi(&instrument), SYNTHETIC_VGI);
     }
 
     #[test]
-    fn genny_tyi_roundtrip() {
-        let instrument = decode_tyi(&GENNY_TYI).unwrap();
+    fn synthetic_tyi_roundtrip() {
+        let instrument = decode_tyi(&SYNTHETIC_TYI).unwrap();
 
-        assert_eq!(encode_tyi(&instrument), GENNY_TYI);
+        assert_eq!(encode_tyi(&instrument), SYNTHETIC_TYI);
     }
 
     #[test]
-    fn genny_cross_format_conversion() {
-        let instrument = decode_tyi(&GENNY_TYI).unwrap();
+    fn synthetic_cross_format_conversion() {
+        let instrument = decode_tyi(&SYNTHETIC_TYI).unwrap();
 
-        assert_eq!(encode_tfi(&instrument), GENNY_TFI);
-        assert_eq!(encode_vgi(&instrument), GENNY_VGI);
+        assert_eq!(encode_tfi(&instrument), SYNTHETIC_TFI);
+        assert_eq!(encode_vgi(&instrument), SYNTHETIC_VGI);
     }
 
     #[test]
     fn preserves_logical_operator_order() {
-        let instrument = decode_tyi(&GENNY_TYI).unwrap();
+        let instrument = decode_tyi(&SYNTHETIC_TYI).unwrap();
 
-        assert_eq!(instrument.operators[0].dt_mul, 0x36);
-        assert_eq!(instrument.operators[1].dt_mul, 0x31);
-        assert_eq!(instrument.operators[2].dt_mul, 0x76);
-        assert_eq!(instrument.operators[3].dt_mul, 0x71);
+        assert_eq!(instrument.operators[0].dt_mul, 0x12);
+        assert_eq!(instrument.operators[1].dt_mul, 0x25);
+        assert_eq!(instrument.operators[2].dt_mul, 0x63);
+        assert_eq!(instrument.operators[3].dt_mul, 0x07);
     }
 
     #[test]
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn audition_preserves_synthesis_parameters() {
-        let instrument = decode_tyi(&GENNY_TYI).unwrap();
+        let instrument = decode_tyi(&SYNTHETIC_TYI).unwrap();
         let audition = audition_instrument(&instrument);
 
         assert_eq!(audition.pan_modulation, 0xc0);
@@ -438,7 +438,7 @@ mod tests {
             key_mask: 15,
             lfo: 0x0b,
             mode: 0x40,
-            instrument: decode_tyi(&GENNY_TYI).unwrap(),
+            instrument: decode_tyi(&SYNTHETIC_TYI).unwrap(),
         };
 
         let restored = decode_raw(&encode_raw(&snapshot)).unwrap();

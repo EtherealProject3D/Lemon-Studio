@@ -119,8 +119,8 @@ pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
         match fx_of(key) {
             None => {
                 let Some(ch) = proj.channels.get_mut(key).filter(|c| c.kind == ChannelKind::Plugin) else { continue };
-                let base = ch.plugin_state.as_deref().filter(|_| ch.plugin.as_deref() == Some(WRAPPER));
-                ch.plugin_state = Some(wrapper::encode(base, &r));
+                let base = ch.plugin_state.as_deref().map(Vec::as_slice).filter(|_| ch.plugin.as_deref() == Some(WRAPPER));
+                ch.plugin_state = Some(wrapper::encode(base, &r).into());
                 ch.plugin = Some(WRAPPER.into());
             }
             Some((t, k)) => {
@@ -175,7 +175,7 @@ pub fn store_native(proj: &mut Project, key: usize, state: Vec<u8>) {
     match fx_of(key) {
         None => {
             if let Some(ch) = proj.channels.get_mut(key).filter(|c| c.kind == ChannelKind::Plugin) {
-                ch.plugin_state = Some(state);
+                ch.plugin_state = Some(state.into());
             }
         }
         Some((t, k)) => {
@@ -202,7 +202,7 @@ pub fn wrapped_channel(ch: &Channel) -> Option<PluginRef> {
     if ch.kind != ChannelKind::Plugin || ch.plugin.as_deref() != Some(WRAPPER) {
         return None;
     }
-    wrapper::decode(ch.plugin_state.as_deref()?)
+    wrapper::decode(ch.plugin_state.as_deref().map(Vec::as_slice)?)
 }
 
 /// The wrapped plugin a mixer slot holds.
@@ -237,10 +237,10 @@ pub fn set_channel_outputs(proj: &mut Project, plugins: &Plugins, row: usize, po
     let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) else { return false };
     if ch.plugin.as_deref() != Some(WRAPPER) {
         let Some(d) = plugins.descriptor(row).filter(is_wrapped) else { return false };
-        ch.plugin_state = Some(wrapper::encode(None, &plugin_ref(&d, plugins.state(row).unwrap_or_default())));
+        ch.plugin_state = Some(wrapper::encode(None, &plugin_ref(&d, plugins.state(row).unwrap_or_default())).into());
         ch.plugin = Some(WRAPPER.into());
     }
-    let Some(state) = ch.plugin_state.as_deref() else { return false };
+    let Some(state) = ch.plugin_state.as_deref().map(Vec::as_slice) else { return false };
     let mut all = wrapper::output_ports(state);
     for &(k, port) in ports {
         if all.len() < k + 2 {
@@ -249,7 +249,7 @@ pub fn set_channel_outputs(proj: &mut Project, plugins: &Plugins, row: usize, po
         all[k + 1] = i32::try_from(port).unwrap_or(0);
     }
     let Some(state) = wrapper::set_output_ports(state, &all) else { return false };
-    ch.plugin_state = Some(state);
+    ch.plugin_state = Some(state.into());
     true
 }
 
@@ -320,7 +320,7 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
     let pending = ses.pending_plugin.map(|(r, _)| r);
     let mut added = (false, false);
     let (mut hosted, mut kept, mut missing, mut failed) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let rows: Vec<(usize, String, Option<Vec<u8>>)> = (0..ses.project.channels.len())
+    let rows: Vec<_> = (0..ses.project.channels.len())
         .filter(|&r| !ses.hosted_rows.contains(&r) && !ses.plugins.wrap_failed.contains(&r) && !ses.plugins.native_failed.contains(&r) && Some(r) != pending)
         .filter_map(|r| {
             let ch = &ses.project.channels[r];
@@ -347,11 +347,11 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
         if !ses.plugins.instrument_ready(i) {
             continue;
         }
-        match ses.plugins.create_with(row, i, state.as_deref().filter(|s| !s.is_empty())) {
+        match ses.plugins.create_with(row, i, state.as_deref().map(Vec::as_slice).filter(|s| !s.is_empty())) {
             Ok(_) => {
                 ses.hosted_rows.push(row);
                 added.0 = true;
-                if !native_round_trips(ses, row, state.as_deref()) {
+                if !native_round_trips(ses, row, state.as_deref().map(Vec::as_slice)) {
                     kept.push(name.clone());
                 }
                 hosted.push(name);
@@ -457,7 +457,7 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
                 ses.hosted_rows.push(row);
                 added.0 = true;
                 // Glides reach a plugin without note tuning as pitch bend over the wrapper's range.
-                if let Some(n) = ses.project.channels[row].plugin_state.as_deref().and_then(wrapper::bend_range) {
+                if let Some(n) = ses.project.channels[row].plugin_state.as_deref().map(Vec::as_slice).and_then(wrapper::bend_range) {
                     ses.plugins.set_bend_range(row, n);
                 }
                 if other.is_some() {

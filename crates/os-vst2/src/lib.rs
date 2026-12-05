@@ -1204,6 +1204,10 @@ impl os_engine::Instrument for Plugin {
         self.automate(offset, index, value);
     }
 
+    fn param_range(&self, index: usize) -> Option<(f64, f64)> {
+        (index < self.inst.num_params() as usize).then_some((0.0, 1.0))
+    }
+
     fn midi(&mut self, offset: u32, bytes: [u8; 3]) {
         let (key, value) = (bytes[1] & 0x7F, bytes[2] & 0x7F);
         let kind = if bytes[0] & 0xF0 == 0xB0 { NoteKind::Control } else { NoteKind::Raw(bytes[0]) };

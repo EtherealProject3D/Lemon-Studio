@@ -196,3 +196,90 @@ pub fn random_color(seed: u64) -> Rgb {
 }
 
 
+
+/// Whether a rack channel has notes or pattern automation to move.
+pub fn has_channel_events(s: &crate::session::Session, number: u16, row: usize) -> bool {
+    let Some(channel) = s.project.channels.get(row) else { return false };
+    s.project.pattern(number).is_some_and(|pattern| {
+        pattern.notes.iter().any(|note| note.channel == channel.index)
+            || pattern.controls.iter().any(|point| point.channel() == channel.index)
+    })
+}
+
+/// Moves one rack channel's performance into a new pattern and mirrors its clips in every arrangement.
+pub fn extract_channel(s: &mut crate::session::Session, number: u16, row: usize) -> Result<u16, String> {
+    use os_model::{Id, PlaylistTrack};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    if !has_channel_events(s, number, row) {
+        return Err("This instrument has no piano-roll events in the current pattern".into());
+    }
+    let channel = s.project.channels[row].index;
+    let name = crate::edit::rack::channel_name(s, row);
+    let source = ClipSource::Pattern(number);
+    let occupied: BTreeSet<_> = s.project.arrangements.iter().flat_map(|a| &a.clips).filter_map(|clip| {
+        if let ClipSource::Pattern(n) = clip.source { Some(n) } else { None }
+    }).collect();
+    let new = (1..=MAX).find(|&n| n != number && !is_used(s, n) && !occupied.contains(&n))
+        .ok_or("There is no room for another pattern")?;
+
+    // Plan every arrangement first so a full Playlist cannot leave a partial edit.
+    let lanes = s.project.arrangements.iter().map(|a| {
+        let occupied: BTreeSet<_> = a.clips.iter().map(|clip| clip.track).collect();
+        let sources: BTreeSet<_> = a.clips.iter().filter(|clip| clip.source == source).map(|clip| clip.track).collect();
+        let mut free = (0..crate::edit::playlist::TRACKS).filter(|&track| {
+            !occupied.contains(&track) && a.tracks.get(usize::from(track)).is_none_or(|lane| {
+                *lane == PlaylistTrack::new(u32::from(track) + 1)
+            })
+        });
+        sources.into_iter().map(|track| {
+            free.next().map(|dest| (track, dest)).ok_or("There are no free Playlist tracks for the new pattern")
+        }).collect::<Result<BTreeMap<_, _>, _>>()
+    }).collect::<Result<Vec<_>, _>>()?;
+
+    let length = s.project.pattern_length(number);
+    let original = pat_mut(s, number);
+    let mut split = Pattern {
+        id: Id::NONE, number: new, name: Some(name.clone()), length: Some(length),
+        notes: Vec::new(), controls: Vec::new(), loops: Vec::new(), ..original.clone()
+    };
+    original.length = Some(length);
+    original.loops.retain(|entry| {
+        if entry.0 != channel { return true; }
+        split.loops.push(*entry);
+        false
+    });
+    original.notes.retain(|note| {
+        if note.channel != channel { return true; }
+        split.notes.push(*note);
+        false
+    });
+    original.controls.retain(|point| {
+        if point.channel() != channel { return true; }
+        split.controls.push(*point);
+        false
+    });
+    *pat_mut(s, new) = split;
+
+    for (a, lanes) in s.project.get_mut().arrangements.iter_mut().zip(lanes) {
+        for (&track, &dest) in &lanes {
+            let enabled = a.tracks.get(usize::from(track)).is_none_or(|lane| lane.enabled);
+            while a.tracks.len() <= usize::from(dest) {
+                a.tracks.push(PlaylistTrack::new(a.tracks.len() as u32 + 1));
+            }
+            let lane = &mut a.tracks[usize::from(dest)];
+            lane.name = Some(name.clone());
+            lane.enabled = enabled;
+        }
+        let clips: Vec<_> = a.clips.iter().filter(|clip| clip.source == source).map(|clip| {
+            let mut copy = os_model::Clip {
+                id: Id::NONE, track: lanes[&clip.track], source: ClipSource::Pattern(new), ..*clip
+            };
+            copy.set_id(0);
+            copy
+        }).collect();
+        a.clips.extend(clips);
+    }
+    s.dirty = true;
+    Ok(new)
+}

@@ -1413,7 +1413,7 @@ mod tests {
         app.sync_soundfont();
         for &r in &rows {
             assert!(app.state.session.hosted_rows.contains(&r), "row {r} is hosted");
-            assert_eq!(app.state.session.plugins.soundfont_file_state(r), app.state.session.project.channels[r].plugin_state, "row {r} plays its state");
+            assert_eq!(app.state.session.plugins.soundfont_file_state(r).as_deref(), app.state.session.project.channels[r].plugin_state.as_deref().map(Vec::as_slice), "row {r} plays its state");
         }
         let after = app.state.session.project.channels.clone();
         let _ = crate::history_ui::undo(&mut app.state);
@@ -1576,105 +1576,7 @@ impl App {
         }
     }
 
-    pub fn import_genesis_selected(
-        &mut self,
-        path: PathBuf,
-        bpm: f64,
-        mask: u16,
-        pitch: bool,
-        volume: bool,
-    ) {
-        let data = match crate::genesis_import::load_extended(
-            &path, bpm, mask, pitch, volume
-        ) {
-            Ok(data) => data,
-            Err(e) => {
-                return self.tell(
-                    Kind::Warning,
-                    "Genesis import",
-                    spans(&[&format!("Could not import: {e}")]),
-                );
-            }
-        };
 
-        let name = stem(&path);
-        let note_count = data.note_count;
-        let pitch_count = data.pitch_count;
-        let volume_count = data.volume_count;
-        let duration = data.duration_ticks;
-
-        self.leave_project();
-
-        let s = &mut self.state;
-        let mut p = crate::projects::empty_project(
-            &crate::settings_file::store()
-        );
-
-        p.ppq = crate::genesis_import::PPQ;
-        p.tempo = Some(bpm);
-
-        s.session.project = crate::locked::Locked::new(p);
-
-        crate::project_info_ui::created(s);
-        s.session.file = None;
-        s.session.path = None;
-
-        s.set_tempo(bpm);
-        s.set_pattern(1);
-        s.set_song_mode(false);
-
-        s.session.control.event(
-            &crate::control::By::User,
-            "opened",
-            "Genesis project",
-            Vec::new(),
-        );
-
-        crate::playlist::load_view(s);
-        self.mark_saved();
-
-        place(
-            &mut self.state,
-            data.imported,
-            &Options::default(),
-            Vec::new(),
-            &name,
-            1,
-            false,
-        );
-
-        let s = &mut self.state;
-
-        if let Some(pat) = s.session.project.pattern(1) {
-            let id = pat.id.0;
-
-            if let Err(e) = crate::control_ui::run(
-                s,
-                vec![crate::control::command::Command::SetPattern {
-                    pattern: id,
-                    name: Some(name.clone()),
-                    color: None,
-                    length: Some(duration),
-                }],
-            ) {
-                s.message = Some(e);
-                return self.invalidate();
-            }
-        }
-
-        crate::piano::center_keys(
-            s,
-            self.piano_grid.map_or(700.0, |g| g.h),
-        );
-
-        s.session.dirty = true;
-
-        s.message = Some(format!(
-            "Genesis import: {note_count} notes, {pitch_count} pitch points, {volume_count} volume points"
-        ));
-
-        self.invalidate();
-    }
 }
 
 

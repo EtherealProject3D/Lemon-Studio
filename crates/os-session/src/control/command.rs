@@ -386,6 +386,7 @@ pub enum Command {
     /// The pattern keeps the first channel's notes (in rack order) and takes its name; each other channel with notes
     /// gets a pattern of its own right after it, and the original's clips get one clip per new pattern under them.
     SplitPattern { pattern: u32 },
+    ExtractPatternChannel { pattern: u32, channel: u32 },
     /// The time signature at the pattern's start (`numerator` / `denominator`), or none (`numerator` 0); its clips
     /// that kept their natural length follow.
     SetPatternSignature { pattern: u32, numerator: u8, denominator: u8 },
@@ -1491,6 +1492,7 @@ impl Command {
             Command::ClonePattern { .. } => "Clone pattern",
             Command::TransposePattern { .. } => "Transpose",
             Command::SplitPattern { .. } => "Split by instrument",
+            Command::ExtractPatternChannel { .. } => "Send piano roll to new pattern",
             Command::SetPatternSignature { .. } => "Pattern time signature",
             Command::SetPatternMarkers { .. } => "Pattern time markers",
             Command::DeletePattern { .. } => "Delete pattern",
@@ -1634,7 +1636,7 @@ impl Command {
                 Taken::Track(Box::new(p.mixer[track_place(p, *track)?].clone()))
             }
             Command::SetSend { from, .. } => Taken::Track(Box::new(p.mixer[track_place(p, *from)?].clone())),
-            Command::ShiftPatterns { .. } | Command::MovePattern { .. } | Command::ClonePattern { .. } | Command::SplitPattern { .. } | Command::SetPatternSignature { .. } | Command::SetPatternMarkers { .. } => {
+            Command::ShiftPatterns { .. } | Command::MovePattern { .. } | Command::ClonePattern { .. } | Command::SplitPattern { .. } | Command::ExtractPatternChannel { .. } | Command::SetPatternSignature { .. } | Command::SetPatternMarkers { .. } => {
                 Taken::Project(Box::new(Side::of(s)))
             }
             Command::SetPattern { pattern, .. } | Command::SetNotes { pattern, .. } | Command::AddNotes { pattern, .. } | Command::SetStep { pattern, .. } | Command::SetLoops { pattern, .. } | Command::SetControls { pattern, .. } | Command::TransposePattern { pattern, .. } => {
@@ -2092,7 +2094,7 @@ impl Command {
                 }
                 let container = plugin.as_deref() == Some(crate::container::CONTAINER);
                 if container {
-                    s.project.get_mut().channels[row].plugin_state = Some(crate::container::encode(&[]));
+                    s.project.get_mut().channels[row].plugin_state = Some(crate::container::encode(&[]).into());
                 }
                 let ch = &mut s.project.get_mut().channels[row];
                 if let Some(t) = track {
@@ -2100,7 +2102,7 @@ impl Command {
                 }
                 let stored = state.is_some();
                 if stored {
-                    ch.plugin_state = state;
+                    ch.plugin_state = state.map(Into::into);
                 }
                 if let Some(path) = sample.filter(|p| !p.is_empty()) {
                     crate::edit::rack::auto_name(&s.settings, ch, std::path::Path::new(&path));
@@ -2666,6 +2668,12 @@ impl Command {
                 let n = s.project.patterns[pattern_place(&s.project, pattern)?].number;
                 crate::edit::patterns::split_by_channel(s, n);
                 none
+            }
+            Command::ExtractPatternChannel { pattern, channel } => {
+                let number = s.project.patterns[pattern_place(&s.project, pattern)?].number;
+                let row = channel_row(&s.project, channel)?;
+                let new = crate::edit::patterns::extract_channel(s, number, row)?;
+                Ok(serde_json::json!(new))
             }
             Command::SetPatternSignature { pattern, numerator, denominator } => {
                 let n = s.project.patterns[pattern_place(&s.project, pattern)?].number;

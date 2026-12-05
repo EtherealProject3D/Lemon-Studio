@@ -24,6 +24,7 @@ pub enum Form {
     /// Import MIDI data (`crate::midi_file`).
     Midi(Box<crate::midi_file::MidiForm>),
     Genesis(Box<crate::genesis_import::GenesisForm>),
+    GenesisDestination(Box<crate::genesis_project::Destination>),
 }
 
 /// The parts of a form that take clicks (`dialog::DHit::Form`); Cancel and the caption's × are the dialog's own.
@@ -123,6 +124,11 @@ impl App {
             Some(Form::Rename(f)) if f.folder_editable() => &mut f.folder,
             Some(Form::Export(f)) if field == 0 => &mut f.name,
             Some(Form::Genesis(f)) if field == 0 => &mut f.tempo,
+            Some(Form::GenesisDestination(f)) if field == 0 => &mut f.name,
+            Some(Form::GenesisDestination(f)) if field == 1 => match &mut f.new_folder {
+                Some(field) => field,
+                None => return,
+            },
             _ => return,
         };
         input.select_to(index, anchor);
@@ -144,7 +150,11 @@ impl App {
                 FHit::Tile(i) if i < 10 && f.counts[usize::from(i)] > 0 => {
                     f.mask ^= 1u16 << i;
                 }
+                FHit::Check(i @ 4..=6) => {
+                    f.order = crate::genesis_import::FmOrder::OPTIONS[usize::from(i - 4)].0;
+                }
                 FHit::Check(3) => f.volume = !f.volume,
+                FHit::Check(7) => f.combine_fm = !f.combine_fm,
                 FHit::Check(0) => f.pitch = !f.pitch,
                 FHit::Check(1) => f.select_all(),
                 FHit::Check(2) => f.mask = 0,
@@ -152,6 +162,27 @@ impl App {
                 FHit::Main if f.valid() => {
                     return Some(Reply::Button(Answer::Ok));
                 }
+                _ => {}
+            }
+            self.invalidate();
+            return None;
+        }
+        if let Some(Form::GenesisDestination(f)) = top(self) {
+            use crate::genesis_project::FOLDERS_PER_PAGE;
+            match h {
+                FHit::Field(0) => { f.new_folder = None; }
+                FHit::Check(0) => { f.relative.pop(); f.refresh(); }
+                FHit::Check(1) => f.new_folder = Some(Field::default()),
+                FHit::Check(2) => { f.draft_folder(); }
+                FHit::Check(3) => f.page = f.page.saturating_sub(1),
+                FHit::Check(4) if (f.page + 1) * FOLDERS_PER_PAGE < f.folders.len() => f.page += 1,
+                FHit::Item(row) => {
+                    if let Some(folder) = f.folders.get(f.page * FOLDERS_PER_PAGE + usize::from(row)).cloned() {
+                        f.enter(&folder);
+                        f.new_folder = None;
+                    }
+                }
+                FHit::Main if f.valid() => return Some(Reply::Button(Answer::Ok)),
                 _ => {}
             }
             self.invalidate();
@@ -204,6 +235,16 @@ impl App {
         if matches!(top(self), Some(Form::Midi(_))) {
             return self.midi_form_key(key);
         }
+        if let Some(Form::GenesisDestination(f)) = top(self) {
+            match key {
+                Key::Named(NamedKey::Escape) => return Some(Reply::Button(Answer::Cancel)),
+                Key::Named(NamedKey::Enter) if f.new_folder.is_some() => { f.draft_folder(); }
+                Key::Named(NamedKey::Enter) if f.valid() => return Some(Reply::Button(Answer::Ok)),
+                _ => { f.new_folder.as_mut().unwrap_or(&mut f.name).key(key, ctrl, alt); }
+            }
+            self.invalidate();
+            return None;
+        }
         if let Some(Form::Genesis(f)) = top(self) {
             match key {
                 Key::Named(NamedKey::Escape) => {
@@ -251,8 +292,23 @@ impl App {
             Form::Midi(f) => self.midi_form_closed(*f, reply),
             Form::Genesis(f) => {
                 if reply == Reply::Button(Answer::Ok) && f.valid() {
-                    let bpm = f.bpm().unwrap();
-                    self.import_genesis_selected(f.path.clone(), bpm, f.mask, f.pitch, f.volume);
+                    if let Some(root) = crate::save_form::default_root() {
+                        let form = crate::genesis_project::Destination::new(*f, root);
+                        self.show_form(Body::Project(Form::GenesisDestination(Box::new(form))));
+                    } else {
+                        self.tell(Kind::Error, "Create Genesis Project", spans(&["My Projects is unavailable."]));
+                    }
+                }
+            }
+            Form::GenesisDestination(f) => {
+                if reply == Reply::Button(Answer::Ok) {
+                    match crate::genesis_project::create(&f) {
+                        Ok(path) => {
+                            crate::browser::reread(&mut self.state);
+                            self.drop_file(path);
+                        }
+                        Err(error) => self.tell(Kind::Error, "Create Genesis Project", spans(&[&error.to_string()])),
+                    }
                 }
             }
             Form::Rename(f) => {

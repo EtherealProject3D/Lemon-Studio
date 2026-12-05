@@ -59,7 +59,7 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
         let Some(st) = plugins.sytrus_file_state(row) else { continue };
         if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
             ch.plugin = Some(FILE_NAME.into());
-            ch.plugin_state = (!st.is_empty()).then_some(st);
+            ch.plugin_state = (!st.is_empty()).then(|| st.into());
         }
     }
 }

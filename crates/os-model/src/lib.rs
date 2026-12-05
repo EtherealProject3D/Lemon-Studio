@@ -703,7 +703,8 @@ pub struct Channel {
     pub plugin: Option<String>,
     /// The plugin's saved state as the project file stores it (event 213), for plugin channels. `None` = not known
     /// (the file's state is kept as it is). spec: flp/events/plugins.md
-    pub plugin_state: Option<Vec<u8>>,
+    /// Shared by project snapshots. Loading or saving a new state replaces the immutable bytes.
+    pub plugin_state: Option<std::sync::Arc<Vec<u8>>>,
     /// `None` = default color.
     pub color: Option<Rgb>,
     pub enabled: bool,
