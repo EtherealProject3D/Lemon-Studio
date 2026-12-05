@@ -109,3 +109,11 @@ The user confirmed the upstream update already fixed LP-016 (persistent playhead
 The user authorized promotion of the shared test candidate at 4e3de9e2420553e46ac09ec3ab4525239f1e4365. The installed executable hash matched the candidate (SHA-256 A72B11B8E24E42505FB58DBECD846AD86FE8226E879259C8CB889213E489B237), and its main window opened with the regular shared profile. The installation and all 28 active profile files were backed up and verified in 20261203-215943-b6175c2f under the local development Backups folder. The shared test build stays behind the single Lemon Studio Test Desktop shortcut.
 
 Development is paused. Physical Snap Layouts hover, top-edge dragging, FancyZones placement, and full Genesis playback, preset export, and save/reopen were not rechecked as part of deployment. LP-018 and LP-010B remain open.
+
+### December 5 stable baseline
+
+The stable baseline includes the accepted personal workflow and the December 4 GENNY importer and project workflows. The deployed GENNY executable matched the local acceptance executable. Its source was snapshotted in de37fa684b92e1cd0de582258c689fc7a9160aed. Repository-header fixes are in 9fb24f89fd8b5730ac5d743155dded7453ec2b1d. See [the Genesis handoff](genesis-genny-handoff.md) for behavior and prior listening checks. The Windows installation and working Genesis checkout were left in place.
+
+Windows locked build and the full locked workspace regression run passed (2820 passed, 95 ignored). The run used the local Angel Island reference and GENNY template, with project creation, moved-project reopen, DAC sample paths and the YM2612 decoder tests exercised. The first workspace run needed the cross-platform dependency cache. The next passed all behavioral tests and identified missing source headers, which were corrected before the final run. WAV bass-note cutoffs remain deferred.
+
+The previous main at 68e59a57ccff2c59c2a769c7625050fa86e2cd54 was saved in a verified local Git bundle. The prior Windows deployment backup and the earlier installation/profile backups were verified. The tracked source snapshot excludes local ROMs, recordings, extracted samples and preset banks, the GENNY template, and app/plugin build outputs.
