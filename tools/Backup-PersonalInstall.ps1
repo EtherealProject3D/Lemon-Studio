@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Mathew McCulloch
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 param(
     [string]$BackupRoot = (Join-Path $env:LOCALAPPDATA 'Lemon Studio Development\Backups')
 )
@@ -61,4 +65,3 @@ Git bundle: $bundle
 $report | Set-Content -LiteralPath (Join-Path $backup 'report.txt')
 $report | Set-Clipboard
 $report
-

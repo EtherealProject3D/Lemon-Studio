@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Mathew McCulloch
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};

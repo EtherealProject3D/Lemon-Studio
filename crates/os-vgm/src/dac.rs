@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Mathew McCulloch
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! YM2612 DAC writes in the VGM command stream used by the Genesis importer.
 
 use std::{collections::BTreeMap, io};

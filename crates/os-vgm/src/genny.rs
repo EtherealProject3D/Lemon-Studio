@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Mathew McCulloch
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! GENNY x64 state encoding verified against local VGI imports.
 //!
 //! The caller owns the template. It must come from a matching GENNY instance

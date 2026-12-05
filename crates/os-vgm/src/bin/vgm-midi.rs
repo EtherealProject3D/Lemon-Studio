@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Mathew McCulloch
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use os_vgm::midi::{reconstruct, write_midi};
 use os_vgm::{decode, load};
 use std::io::Write;

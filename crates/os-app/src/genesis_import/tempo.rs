@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Mathew McCulloch
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Tempo suggestions from repeated onsets in a Genesis capture.
 
 const MAX_LAG_MS: usize = 2700;
